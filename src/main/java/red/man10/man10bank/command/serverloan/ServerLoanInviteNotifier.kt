@@ -32,7 +32,7 @@ class ServerLoanInviteNotifier(
                 // 取得に失敗した場合は知らせない（/mrevo を開けば表示される）。
                 val contract = service.contract(player.uniqueId).getOrNull() ?: return@launch
                 val inviter = ServerLoanContractView.inviterName(contract) ?: return@launch
-                linkHandler.notifyInvite(player, inviter)
+                linkHandler.notifyInvite(player, inviter, linkHandler.inviterDebt(contract))
             }
         }, NOTIFY_DELAY_TICKS)
     }

@@ -112,20 +112,24 @@ class ServerLoanLinkHandler(
      * /mrevo の概要の末尾に足す、サブ垢・連帯保証人の状態と操作ボタン。
      * 概要は全体で10行（チャットを開かなくても見える行数）に収めるので、ここで足すのは3行まで。
      */
-    fun appendSummary(lines: ChatLines, player: Player, contract: ServerLoanContract?) {
+    suspend fun appendSummary(lines: ChatLines, player: Player, contract: ServerLoanContract?) {
         val member = contract != null && ServerLoanContractView.isMember(contract, player.uniqueId)
         if (contract != null) {
+            val inviter = ServerLoanContractView.inviterName(contract)
             if (member) {
                 lines.text("§b参加中のリボ: §f${ServerLoanContractView.ownerName(contract)} §7（金額はリボ全体のもの）")
             } else {
                 val members = ServerLoanContractView.memberNames(contract)
                 val pending = ServerLoanContractView.pendingNames(contract)
-                val waiting = if (pending.isEmpty()) "" else " §e確認待ち: §f${pending.joinToString(", ")}"
-                lines.text("§bサブ垢・連帯保証人: ${if (members.isEmpty()) "§7なし" else "§f" + members.joinToString(", ")}$waiting")
+                // 依頼が届いていて、自分のリボに誰もいないときは、依頼の3行を収めるためにこの行を省く。
+                if (inviter == null || members.isNotEmpty() || pending.isNotEmpty()) {
+                    val waiting = if (pending.isEmpty()) "" else " §e確認待ち: §f${pending.joinToString(", ")}"
+                    lines.text("§bサブ垢・連帯保証人: ${if (members.isEmpty()) "§7なし" else "§f" + members.joinToString(", ")}$waiting")
+                }
             }
             // 依頼が届いている間は、まずその確認をしてもらう（決まりの行と追加のボタンは出さない）。
-            ServerLoanContractView.inviterName(contract)?.let {
-                appendInvite(lines, it)
+            if (inviter != null) {
+                appendInvite(lines, inviter, inviterDebt(contract))
                 return
             }
         }
@@ -137,16 +141,28 @@ class ServerLoanLinkHandler(
         }
     }
 
-    /** ログイン時などに、届いている依頼を知らせる。 */
-    fun notifyInvite(player: Player, inviterName: String) {
+    /**
+     * 届いている依頼を知らせる（ログイン時と、依頼された瞬間に同じサーバーにいたとき）。
+     * @param inviterDebt 依頼者のリボの現在の残債。取得できなかった場合は null。
+     */
+    fun notifyInvite(player: Player, inviterName: String, inviterDebt: Double?) {
         val lines = ChatLines()
-        appendInvite(lines, inviterName)
+        appendInvite(lines, inviterName, inviterDebt)
         lines.send(plugin, player)
     }
 
-    private fun appendInvite(lines: ChatLines, inviterName: String) {
+    /** contract の持ち主に届いている依頼の、依頼者のリボの現在の残債。依頼が無い・取得できない場合は null。 */
+    suspend fun inviterDebt(contract: ServerLoanContract): Double? {
+        val invite = contract.outgoingRequest ?: return null
+        return service.get(UUID.fromString(invite.ownerUuid)).getOrNull()?.borrowAmount
+    }
+
+    // 依頼された側が、確認の画面を開く前から相手の借入額を分かるように、通知にも残債を出す。
+    private fun appendInvite(lines: ChatLines, inviterName: String, inviterDebt: Double?) {
+        val debt = inviterDebt?.let { " §7/ 相手の残債 ${BalanceFormats.coloredYen(it)}" } ?: ""
         lines.text("§e§lリボへの追加の依頼が届いています")
-        lines.row(ChatLines.label("§7依頼者 §f$inviterName"), REVIEW_BUTTON, DECLINE_BUTTON)
+        lines.text("§7依頼者 §f$inviterName$debt")
+        lines.row(REVIEW_BUTTON, DECLINE_BUTTON)
     }
 
     // ===== 状態の表示 =====
@@ -164,11 +180,11 @@ class ServerLoanLinkHandler(
     }
 
     /** 状態の行と、その状態でできる操作のボタン。 */
-    private fun appendStatus(lines: ChatLines, player: Player, contract: ServerLoanContract) {
+    private suspend fun appendStatus(lines: ChatLines, player: Player, contract: ServerLoanContract) {
         // 確認待ちの依頼は、取り消すボタンと並べて出すので、行の一覧からは外す。
         lines.texts(ServerLoanContractView.lines(contract, player.uniqueId, player.name, showPending = false))
 
-        ServerLoanContractView.inviterName(contract)?.let { appendInvite(lines, it) }
+        ServerLoanContractView.inviterName(contract)?.let { appendInvite(lines, it, inviterDebt(contract)) }
         if (ServerLoanContractView.isMember(contract, player.uniqueId)) {
             lines.row(LEAVE_BUTTON, ChatLines.label("§7残債が0円のときだけ"))
             return
@@ -235,8 +251,9 @@ class ServerLoanLinkHandler(
         lines.send(plugin, player)
 
         // 相手がこのサーバーにいれば、その場で知らせる（いなければ、次のログイン時か /mrevo で気づく）。
+        val ownDebt = service.get(player.uniqueId).getOrNull()?.borrowAmount
         plugin.server.scheduler.runTask(plugin, Runnable {
-            plugin.server.getPlayer(target.uuid)?.let { notifyInvite(it, player.name) }
+            plugin.server.getPlayer(target.uuid)?.let { notifyInvite(it, player.name, ownDebt) }
         })
     }
 
