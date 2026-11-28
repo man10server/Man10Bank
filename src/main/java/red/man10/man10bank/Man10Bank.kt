@@ -27,6 +27,7 @@ import red.man10.man10bank.command.cheque.ChequeCommand
 import red.man10.man10bank.ui.UIService
 import red.man10.man10bank.api.ServerLoanApiClient
 import red.man10.man10bank.command.serverloan.ServerLoanCommand
+import red.man10.man10bank.command.serverloan.ServerLoanLinkHandler
 import red.man10.man10bank.api.LoanApiClient
 import red.man10.man10bank.command.transaction.BalLogCommand
 import red.man10.man10bank.service.*
@@ -56,6 +57,7 @@ class Man10Bank : JavaPlugin(), Listener {
     private lateinit var chequeService: ChequeService
     private lateinit var estateService: EstateService
     private lateinit var serverLoanService: ServerLoanService
+    private lateinit var serverLoanLinkHandler: ServerLoanLinkHandler
     private lateinit var overdueWorldGuard: OverdueWorldGuardService
     private lateinit var serverEstateService: ServerEstateService
     private lateinit var loanApi: LoanApiClient
@@ -146,6 +148,7 @@ class Man10Bank : JavaPlugin(), Listener {
         playerRegistry = PlayerRegistryService(this, scope, playersApi)
         playerLookup = PlayerLookupService(this, playersApi)
         serverLoanService = ServerLoanService(this, serverLoanApi, featureToggles)
+        serverLoanLinkHandler = ServerLoanLinkHandler(this, scope, serverLoanService, playerLookup)
         overdueWorldGuard = OverdueWorldGuardService(this, scope, serverLoanApi, OverdueWorldBlockConfig.from(config))
         serverEstateService = ServerEstateService(this, serverEstateApi)
         estateService = EstateService(this, scope, estateApi, vaultManager, cashItemManager, chequeService, playerRegistry)
@@ -190,7 +193,7 @@ class Man10Bank : JavaPlugin(), Listener {
         getCommand("atm")?.setExecutor(AtmCommand(this, scope, atmService, vaultManager, cashItemManager, featureToggles, playerLookup))
         getCommand("mcheque")?.setExecutor(ChequeCommand(this, scope, chequeService))
         getCommand("mchequeop")?.setExecutor(ChequeCommand(this, scope, chequeService))
-        getCommand("mrevo")?.setExecutor(ServerLoanCommand(this, scope, serverLoanService, playerLookup))
+        getCommand("mrevo")?.setExecutor(ServerLoanCommand(this, scope, serverLoanService, serverLoanLinkHandler))
         getCommand("mlend")?.setExecutor(red.man10.man10bank.command.loan.LendCommand(this, scope, loanService, featureToggles, recoveryLedger))
 
         // 残高系（/bal, /balance ほか別名にも割り当て）

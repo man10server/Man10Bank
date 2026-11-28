@@ -15,13 +15,14 @@ import red.man10.man10bank.util.Messages
 import red.man10.man10bank.util.errorMessage
 
 /**
- * /bankop serverloan - サーバーローンの契約の共有（リンク）を運営が操作する。
- * - info <プレイヤー>: そのプレイヤーが使っている契約の本垢・参加者・承認待ちの申請を表示
- * - link <参加させるプレイヤー> <本垢> [resetlimit]: 申請・承認なしで参加させる（延滞中でも可）。
- *   参加させるプレイヤーの残債は本垢の契約へ合算される。resetlimit を付けると、罰則として契約の借入枠を初期枠に戻す。
- * - unlink <プレイヤー>: 参加（または承認待ちの申請）を取り消す。契約に残債があっても行える。合算した残債は戻らない。
+ * /bankop serverloan - リボのサブ垢・連帯保証人を運営が操作する。
+ * - info <プレイヤー>: そのプレイヤーが使っているリボの本垢・サブ垢・連帯保証人・確認待ちの依頼を表示
+ * - link <追加するプレイヤー> <本垢> [resetlimit]: 本人たちの手続きなしで、本垢のリボに追加する（延滞中でも可）。
+ *   追加するプレイヤーの残債は本垢のリボへ合算される。resetlimit を付けると、罰則としてリボの借入枠を初期枠に戻す。
+ *   登録していないサブ垢を見つけたときに使う。
+ * - unlink <プレイヤー>: リボから外す（確認待ちの依頼も取り消す）。リボに残債があっても行える。合算した残債は戻らない。
  *
- * 延滞の状態は本垢の契約のものを共有するため、延滞しているアカウントがあるときは、そちらを本垢に指定する。
+ * 延滞の状態は本垢のリボのものを共有するため、延滞しているアカウントがあるときは、そちらを本垢に指定する。
  */
 class ServerLoanLinkSubcommand(
     private val plugin: Man10Bank,
@@ -32,7 +33,7 @@ class ServerLoanLinkSubcommand(
 
     override val name: String = "serverloan"
     override val usage: String =
-        "/bankop serverloan <info <player>|link <参加させるplayer> <本垢> [resetlimit]|unlink <player>> - リボの契約の共有を操作"
+        "/bankop serverloan <info <player>|link <追加するplayer> <本垢> [resetlimit]|unlink <player>> - リボのサブ垢・連帯保証人を操作"
 
     override fun handle(sender: CommandSender, args: List<String>): Boolean {
         when (args.getOrNull(1)?.lowercase()) {
@@ -68,16 +69,16 @@ class ServerLoanLinkSubcommand(
             val result = service.contract(target.uuid)
             val contract = result.getOrNull()
             if (contract == null) {
-                Messages.error(plugin, sender, "契約の取得に失敗しました: ${result.errorMessage()}")
+                Messages.error(plugin, sender, "リボの状態の取得に失敗しました: ${result.errorMessage()}")
                 return@launch
             }
-            sendContract(sender, "§e§n == ${target.name} のリボの契約 ==", target, contract)
+            sendContract(sender, "§e§n == ${target.name} のリボ（サブ垢・連帯保証人） ==", target, contract)
         }
     }
 
     private fun link(sender: CommandSender, memberName: String?, ownerName: String?, flag: String?) {
         if (memberName.isNullOrBlank() || ownerName.isNullOrBlank() || (flag != null && !flag.equals(RESET_LIMIT_FLAG, ignoreCase = true))) {
-            Messages.warn(sender, "使い方: /bankop serverloan link <参加させるplayer> <本垢> [$RESET_LIMIT_FLAG]")
+            Messages.warn(sender, "使い方: /bankop serverloan link <追加するplayer> <本垢> [$RESET_LIMIT_FLAG]")
             return
         }
         val resetLimit = flag != null
@@ -87,11 +88,11 @@ class ServerLoanLinkSubcommand(
             val result = service.forceLink(member.uuid, owner.uuid, sender.name, resetLimit)
             val contract = result.getOrNull()
             if (contract == null) {
-                Messages.error(plugin, sender, "リンクに失敗しました: ${result.errorMessage()}")
+                Messages.error(plugin, sender, "リボへの追加に失敗しました: ${result.errorMessage()}")
                 return@launch
             }
-            val penalty = if (resetLimit) "（契約の借入枠を初期枠に戻しました）" else ""
-            sendContract(sender, "§a${member.name} を ${owner.name} の契約に参加させました$penalty", member, contract)
+            val penalty = if (resetLimit) "（リボの借入枠を初期枠に戻しました）" else ""
+            sendContract(sender, "§a${member.name} を ${owner.name} のリボに追加しました$penalty", member, contract)
         }
     }
 
@@ -105,10 +106,10 @@ class ServerLoanLinkSubcommand(
             val result = service.forceUnlink(target.uuid, sender.name)
             val contract = result.getOrNull()
             if (contract == null) {
-                Messages.error(plugin, sender, "解除に失敗しました: ${result.errorMessage()}")
+                Messages.error(plugin, sender, "リボから外せませんでした: ${result.errorMessage()}")
                 return@launch
             }
-            sendContract(sender, "§a${target.name} の共有を解除しました（合算した残債は元の契約に戻りません）", target, contract)
+            sendContract(sender, "§a${target.name} をリボから外しました（合算した残債は元に戻りません）", target, contract)
         }
     }
 

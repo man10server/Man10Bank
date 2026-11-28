@@ -2,15 +2,13 @@ package red.man10.man10bank.command.serverloan
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.event.ClickEvent
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import red.man10.man10bank.Man10Bank
 import red.man10.man10bank.command.BaseCommand
-import red.man10.man10bank.service.PlayerLookupService
 import red.man10.man10bank.service.ServerLoanService
 import red.man10.man10bank.util.BalanceFormats
+import red.man10.man10bank.util.ChatLines
 import red.man10.man10bank.util.Messages
 import red.man10.man10bank.util.DateFormats
 import java.util.UUID
@@ -18,19 +16,21 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * /mrevo コマンド。
- * - /mrevo: get と borrowLimit の概要 + クリックでヘルプ表示
+ * - /mrevo: 借入状況の概要 + サブ垢・連帯保証人の状態 + 操作のボタン
  * - /mrevo borrow <金額>: 借入
  * - /mrevo pay <金額>: 返済
  * - /mrevo payment <金額>: 支払額設定
  * - /mrevo log <ページ>: ログ表示（ページ）
- * - /mrevo link ...: 契約の共有（[ServerLoanLinkHandler]）
+ * - /mrevo sub <プレイヤー>: サブ垢の登録（[ServerLoanLinkHandler]）
+ * - /mrevo guarantor <プレイヤー>: 連帯保証人の追加（[ServerLoanLinkHandler]）
+ * - /mrevo link ...: サブ垢・連帯保証人の状態の表示、依頼への同意など（[ServerLoanLinkHandler]）
  * - /mrevo help: ヘルプ
  */
 class ServerLoanCommand(
     private val plugin: Man10Bank,
     private val scope: CoroutineScope,
     private val service: ServerLoanService,
-    playerLookup: PlayerLookupService,
+    private val linkHandler: ServerLoanLinkHandler,
 ) : BaseCommand(
     allowPlayer = true,
     allowConsole = false,
@@ -44,8 +44,6 @@ class ServerLoanCommand(
         // スレッドセーフにする（DESIGN 3.5）。
         private val borrowConfirmations: MutableMap<UUID, PendingBorrow> = ConcurrentHashMap()
     }
-
-    private val linkHandler = ServerLoanLinkHandler(plugin, scope, service, playerLookup)
 
     private data class PendingBorrow(
         val amount: Double,
@@ -68,7 +66,7 @@ class ServerLoanCommand(
             "borrow" -> {
                 if (args.size < 2) { Messages.warn(player, "使い方: /mrevo borrow <金額>"); return true }
                 val amount = parseDouble(player, args[1]) ?: return true
-                scope.launch { handleBorrowWithConfirm(player, amount) }
+                scope.launch { handleBorrowWithConfirm(player, amount, args[1]) }
                 return true
             }
             "pay" -> {
@@ -89,8 +87,16 @@ class ServerLoanCommand(
                 scope.launch { showLogs(player, page, limit) }
                 return true
             }
+            "sub" -> {
+                linkHandler.handleInvite(player, ServerLoanLinkHandler.Kind.SUB, args.drop(1))
+                return true
+            }
+            "guarantor" -> {
+                linkHandler.handleInvite(player, ServerLoanLinkHandler.Kind.GUARANTOR, args.drop(1))
+                return true
+            }
             "link" -> {
-                linkHandler.handle(player, args.drop(1))
+                linkHandler.handleLink(player, args.drop(1))
                 return true
             }
             else -> sendHelp(sender)
@@ -101,16 +107,18 @@ class ServerLoanCommand(
     override fun tabComplete(sender: CommandSender, label: String, args: Array<out String>): List<String> {
         if (args.isEmpty()) return emptyList()
         return when {
-            args.size == 1 -> listOf("help", "borrow", "pay", "payment", "log", "link")
-            args[0].lowercase() == "link" -> linkHandler.tabComplete(args.drop(1))
+            args.size == 1 -> listOf("help", "borrow", "pay", "payment", "log", "sub", "guarantor", "link")
+            args[0].lowercase() in setOf("sub", "guarantor") -> linkHandler.tabCompleteInvite(args.drop(1))
+            args[0].lowercase() == "link" -> linkHandler.tabCompleteLink(args.drop(1))
             else -> emptyList()
         }
     }
 
     /**
      * /mrevo borrow の二重実行確認つき処理。
+     * @param amountText プレイヤーが入力した金額の文字列（確定ボタンで同じコマンドを実行するために使う）。
      */
-    private suspend fun handleBorrowWithConfirm(player: Player, amount: Double) {
+    private suspend fun handleBorrowWithConfirm(player: Player, amount: Double, amountText: String) {
         val key = player.uniqueId
         val now = System.currentTimeMillis()
         val pending = borrowConfirmations[key]
@@ -128,12 +136,15 @@ class ServerLoanCommand(
 
         if (pending == null || !pending.matches(amount) || pending.isExpired(now)) {
             borrowConfirmations[key] = PendingBorrow(amount, now + CONFIRM_WINDOW_MS)
-            val guide = """
-                §l以下の内容で借入を実行します
-                §7- 借入金額: §e§l${BalanceFormats.coloredYen(amount)}
-                §lもう一度同じコマンドを${CONFIRM_WINDOW_MS / 1000}秒以内に実行して確認してください
-            """.trimIndent()
-            Messages.sendMultiline(plugin, player, guide)
+            ChatLines()
+                .text("§l以下の内容で借入を実行します")
+                .text("§7- 借入金額: §e§l${BalanceFormats.coloredYen(amount)}")
+                .text(ServerLoanLinkHandler.RULE_LINE)
+                .row(
+                    ChatLines.runButton("§a§l§n[借入を確定する]", "/mrevo borrow $amountText", "この内容で借りる"),
+                    ChatLines.label("§7←${CONFIRM_WINDOW_MS / 1000}秒以内にクリック"),
+                )
+                .send(plugin, player)
             return
         }
 
@@ -161,32 +172,16 @@ class ServerLoanCommand(
         lines += "§b借入額: $borrow"
         lines += "§b支払額(設定): $payment"
         info?.nextPaymentAmount?.let { lines += "§b次回支払額: ${BalanceFormats.coloredYen(it)}" }
+        // チャットを開かなくても全体が見えるよう、概要は10行に収める（返済日は1行にまとめる）。
         lines += listOf(
             "§b日利息: $daily",
             "§b借入上限: $borrowLimit",
-            "§b前回返済日: $last",
-            "§b次回返済日: $next",
+            "§b返済日: §7前回 §f$last §7/ 次回 §f$next",
         )
-        // 他のプレイヤーと契約を共有している場合や、承認待ちの申請がある場合だけ表示する
-        if (contract != null) {
-            if (ServerLoanContractView.isMember(contract, player.uniqueId)) {
-                lines += "§b共有: §f${contract.ownerPlayer.ifBlank { contract.ownerUuid }} §bの契約に参加中（上の金額は契約全体のもの）"
-            } else if (ServerLoanContractView.isShared(contract)) {
-                lines += "§b共有: §f${contract.members.joinToString(", ") { it.player.ifBlank { it.uuid } }} §bが参加中"
-            }
-            if (contract.pendingRequests.isNotEmpty()) {
-                lines += "§e参加申請が${contract.pendingRequests.size}件あります。§f/mrevo link §eで確認できます"
-            }
-        }
-
-        Messages.sendMultiline(plugin, player, lines.joinToString("\n"))
-
-        // クリックでヘルプ
-        plugin.server.scheduler.runTask(plugin, Runnable {
-            val comp: Component = Component.text(Messages.PREFIX)
-                .append(Component.text("§b§l§n[ヘルプを表示]").clickEvent(ClickEvent.runCommand("/mrevo help")))
-            player.sendMessage(comp)
-        })
+        // サブ垢・連帯保証人の状態と、操作のボタンを続けて出す
+        val screen = ChatLines().texts(lines)
+        linkHandler.appendSummary(screen, player, contract)
+        screen.send(plugin, player)
     }
 
     private fun sendHelp(sender: CommandSender) {

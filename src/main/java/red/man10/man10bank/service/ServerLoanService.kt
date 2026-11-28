@@ -171,11 +171,15 @@ class ServerLoanService(
     suspend fun paymentInfo(player: Player): Result<PaymentInfoResponse> =
         api.paymentInfo(player.uniqueId)
 
-    // ===== 契約の共有（リンク） =====
+    // ===== リボを一緒に使う手続き（サブ垢の登録・連帯保証人の追加） =====
+    // 銀行サーバーの API は「参加する側が申請し、本垢が承認する」形。画面での使い方は ServerLoanLinkHandler を参照。
+
+    /** リボが使える状態（機能トグルで停止していない）かどうか。 */
+    fun isEnabled(): Boolean = featureToggles.isEnabled(FeatureToggleService.Feature.SERVER_LOAN)
 
     /** リボが停止中ならプレイヤーに知らせて false を返す。 */
     fun ensureEnabled(player: Player): Boolean {
-        if (featureToggles.isEnabled(FeatureToggleService.Feature.SERVER_LOAN)) return true
+        if (isEnabled()) return true
         Messages.error(plugin, player, "Man10リボは現在停止中です。")
         return false
     }
