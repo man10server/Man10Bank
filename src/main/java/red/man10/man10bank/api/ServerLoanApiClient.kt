@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.parameter
 import red.man10.man10bank.api.model.request.ServerLoanBorrowBodyRequest
 import red.man10.man10bank.api.model.response.BorrowLimitResponse
+import red.man10.man10bank.api.model.response.InterestRateApplyResponse
 import red.man10.man10bank.api.model.response.OverdueResponse
 import red.man10.man10bank.api.model.response.PaymentInfoResponse
 import red.man10.man10bank.api.model.response.ServerLoan
@@ -33,6 +34,16 @@ class ServerLoanApiClient(private val client: HttpClient) {
         client.postJson("/api/ServerLoan/${uuid}/borrow-amount") {
             parameter("amount", amount)
         }
+
+    /** 運営用: uuid が使っているリボの日利を rate（0.02 = 2%）にする。残債があるリボだけが対象。 */
+    suspend fun setInterestRate(uuid: UUID, rate: Double): Result<ServerLoan> =
+        client.postJson("/api/ServerLoan/${uuid}/interest-rate") {
+            parameter("rate", rate)
+        }
+
+    /** 運営用: 残債があるすべてのリボの日利を、今の設定の日利に書き換える。書き換えた数を返す。 */
+    suspend fun applyInterestRate(): Result<Int> =
+        client.postJson<InterestRateApplyResponse>("/api/ServerLoan/apply-interest-rate").map { it.updated }
 
     suspend fun borrowLimit(uuid: UUID): Result<Double> =
         client.getJson<BorrowLimitResponse>("/api/ServerLoan/${uuid}/borrow-limit").map { it.limit }

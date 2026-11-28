@@ -150,6 +150,53 @@ class ServerLoanApiClientTest {
     }
 
     @Test
+    @DisplayName("日利の変更と一括適用が、決められたパスとクエリでPOSTされ、結果をデコードする")
+    fun interestRateOperations() = runBlocking {
+        val calls = mutableListOf<Triple<HttpMethod, String, String?>>()
+        val engine = MockEngine { request ->
+            calls += Triple(request.method, request.url.encodedPath, request.url.parameters["rate"])
+            if (request.url.encodedPath.endsWith("/apply-interest-rate")) {
+                respond("{\"updated\":3}", HttpStatusCode.OK, json)
+            } else {
+                respond("""{"id":3,"player":"Alice","uuid":"$uuid","borrowAmount":1100,"principal":1000,"interest":100,"paymentAmount":1,"dailyInterestRate":0.005,"legacy":false}""", HttpStatusCode.OK, json)
+            }
+        }
+        HttpClientFactory.create(config(), engine).use {
+            val api = ServerLoanApiClient(it)
+            val loan = api.setInterestRate(uuid, 0.005).getOrThrow()
+            assertEquals(0.005, loan.dailyInterestRate)
+            assertEquals(100.0, loan.interest)
+            assertEquals(3, api.applyInterestRate().getOrThrow())
+        }
+        assertEquals(
+            listOf(
+                Triple(HttpMethod.Post, "/api/ServerLoan/$uuid/interest-rate", "0.005"),
+                Triple(HttpMethod.Post, "/api/ServerLoan/apply-interest-rate", null),
+            ),
+            calls,
+        )
+    }
+
+    @Test
+    @DisplayName("paymentInfoが日利と、金利が変わったかどうかをデコードする（無ければ変わっていない扱い）")
+    fun paymentInfoDecodesInterestRate() = runBlocking {
+        var body = """{"nextRepayDate":"2026-11-30T03:00:00Z","dailyInterestPerDay":240,"nextPaymentAmount":10000,"dailyInterestRate":0.02,"currentDailyInterestRate":0.03,"interestRateChanged":true}"""
+        val engine = MockEngine { respond(body, HttpStatusCode.OK, json) }
+        HttpClientFactory.create(config(), engine).use {
+            val api = ServerLoanApiClient(it)
+            val info = api.paymentInfo(uuid).getOrThrow()
+            assertEquals(0.02, info.dailyInterestRate)
+            assertEquals(0.03, info.currentDailyInterestRate)
+            assertTrue(info.interestRateChanged)
+
+            body = """{"nextRepayDate":"2026-11-30T03:00:00Z","dailyInterestPerDay":240,"nextPaymentAmount":10000}"""
+            val old = api.paymentInfo(uuid).getOrThrow()
+            assertEquals(null, old.dailyInterestRate)
+            assertEquals(false, old.interestRateChanged)
+        }
+    }
+
+    @Test
     @DisplayName("isOverdueはサーバーエラー時に失敗を返す")
     fun isOverdueFailsOnServerError() = runBlocking {
         val engine = MockEngine { respond("{\"title\":\"error\"}", HttpStatusCode.InternalServerError, json) }

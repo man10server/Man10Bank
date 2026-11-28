@@ -160,6 +160,12 @@ class ServerLoanService(
         return api.setBorrowAmount(uuid, normalized)
     }
 
+    /** 運営用: uuid が使っているリボの日利を rate（0.02 = 2%）にする（機能トグルの影響を受けない）。 */
+    suspend fun setInterestRate(uuid: UUID, rate: Double): Result<ServerLoan> = api.setInterestRate(uuid, rate)
+
+    /** 運営用: 残債があるすべてのリボの日利を、今の設定の日利に書き換える（機能トグルの影響を受けない）。 */
+    suspend fun applyInterestRate(): Result<Int> = api.applyInterestRate()
+
     /**
      * ログ取得（プレイヤー指定）。
      * - limit/offset によりページング可能

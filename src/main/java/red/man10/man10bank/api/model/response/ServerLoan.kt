@@ -4,7 +4,8 @@ import kotlinx.serialization.Serializable
 
 /**
  * プレイヤーが使っているリボ。
- * - borrowAmount: 残債（元本 + 利息）。principal はそのうちの元本。
+ * - borrowAmount: 残債。principal（元本）と interest（未払いの利息）の合計。
+ * - dailyInterestRate: このリボの日利（0.02 = 2%）。借り始めたときの設定値で、完済するまで変わらない。
  * - legacy: true のときは旧リボ（以前の仕組みで借りたまま残っている残債。利息なし・借入不可）。
  *   旧リボが残っているプレイヤーには、銀行サーバーが新しいリボの代わりに旧リボを返す。
  */
@@ -16,8 +17,9 @@ data class ServerLoan(
     val lastPayDate: String? = null,
     val borrowAmount: Double? = null,
     val principal: Double? = null,
+    val interest: Double? = null,
     val paymentAmount: Double? = null,
-    val stopInterest: Boolean? = null,
+    val dailyInterestRate: Double? = null,
     val legacy: Boolean = false,
 )
 
@@ -63,9 +65,24 @@ data class ServerLoanLinkRequest(
     val requestedAt: String? = null,
 )
 
+/**
+ * /mrevo に表示する返済情報。
+ * - dailyInterestRate: このリボにかかっている日利。残債が無いときは、次に借りたときにかかる日利。
+ * - currentDailyInterestRate: 今の設定の日利。新しく借り始めるリボにかかる。
+ * - interestRateChanged: 借りた後に金利の設定が変わったかどうか。true の間は、完済するまで追加で借りられない。
+ */
 @Serializable
 data class PaymentInfoResponse(
     val nextRepayDate: String,
     val dailyInterestPerDay: Double,
     val nextPaymentAmount: Double? = null,
+    val dailyInterestRate: Double? = null,
+    val currentDailyInterestRate: Double? = null,
+    val interestRateChanged: Boolean = false,
+)
+
+/** 今の設定の日利を、残債があるリボに一括で適用した結果。updated は日利を書き換えたリボの数。 */
+@Serializable
+data class InterestRateApplyResponse(
+    val updated: Int = 0,
 )
