@@ -209,8 +209,10 @@ class ServerLoanLinkHandler(
         val command = "/mrevo ${kind.command} ${target.name}"
         val action = if (kind == Kind.SUB) ConfirmAction.INVITE_SUB else ConfirmAction.INVITE_GUARANTOR
         if (!confirmed(player, action, target.uuid)) {
+            // 連帯保証人が負う責任の大きさが分かるよう、追加の説明には本垢の今の残債も出す。
+            val debt = if (kind == Kind.GUARANTOR) service.get(player.uniqueId).getOrNull()?.borrowAmount else null
             ChatLines()
-                .texts(inviteExplanation(kind, target.name))
+                .texts(inviteExplanation(kind, target.name, debt))
                 .text("§7- §f相手が同意すると${kind.verb}が完了します")
                 .row(
                     ChatLines.runButton("§a§l§n[${kind.verb}を依頼する]", command, "${target.name} に確認を依頼する（やめる場合は何もしない）"),
@@ -240,7 +242,7 @@ class ServerLoanLinkHandler(
 
     // チャットの既定の幅では、プレフィックスの後ろに全角25文字ほどしか入らない。
     // 説明は折り返さない長さにし、確認の画面全体がチャットを開かなくても見える10行に収まるようにする。
-    private fun inviteExplanation(kind: Kind, target: String): List<String> = when (kind) {
+    private fun inviteExplanation(kind: Kind, target: String, debt: Double?): List<String> = when (kind) {
         Kind.SUB -> listOf(
             "§e§l== サブ垢の登録 ==",
             "§f$target §bをサブ垢としてリボに登録します",
@@ -249,10 +251,11 @@ class ServerLoanLinkHandler(
             "§7- §f返済は、足りない分をサブ垢の口座からも引き落とし",
             "§7- §f延滞するとサブ垢も借入・出金・送金が不可",
         )
-        Kind.GUARANTOR -> listOf(
+        Kind.GUARANTOR -> listOfNotNull(
             "§e§l== 連帯保証人の追加 ==",
             "§f$target §bを連帯保証人としてリボに追加します",
             "§7- §f連帯保証人はあなたの借金の責任を一緒に負います",
+            debt?.let { "§7- §f現在のあなたの残債: ${BalanceFormats.coloredYen(it)}" },
             "§7- §f返済は、足りない分を保証人の口座からも引き落とし",
             "§7- §f延滞すると保証人も借入・出金・送金が不可",
             "§7- §f保証人の残債はあなたのリボに合算（戻せません）",
