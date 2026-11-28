@@ -28,6 +28,14 @@ fun localizedMessageForCode(code: String?): String? = when (code) {
     "BorrowLimitExceeded" -> "借入上限を超えています"
     "NoRepaymentNeeded" -> "返済の必要はありません"
     "BeforePaybackDate" -> "返済期限前です"
+    // リボのサブ垢・連帯保証人（サーバーの文言は「契約の共有」の用語なので、画面の用語に合わせて言い換える）
+    "LinkInvalidTarget" -> "その相手は追加できません（自分自身か、参加済みの相手です）"
+    "LinkAlreadyLinked" -> "ほかのリボに参加中か、確認待ちの依頼がある相手です"
+    "LinkHasMembers" -> "サブ垢・連帯保証人がいる人は、ほかのリボに参加できません"
+    "LinkBlockedByOverdue" -> "延滞中のリボがあるため追加できません"
+    "LinkDebtRemaining" -> "リボに残債があるため抜けられません"
+    "LinkRequestNotFound" -> "確認待ちの依頼が見つかりません"
+    "LinkNotMember" -> "ほかのプレイヤーのリボには参加していません"
     "IdempotencyKeyMismatch" -> "同じ要求IDで内容の異なる要求は処理できません"
     else -> null
 }
