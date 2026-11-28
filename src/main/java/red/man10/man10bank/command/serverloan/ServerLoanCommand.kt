@@ -189,9 +189,13 @@ class ServerLoanCommand(
         info?.nextPaymentAmount?.let { lines += "§b次回支払額: ${BalanceFormats.coloredYen(it)}" }
         if (loan == null || !loan.legacy) lines += "§b借入上限: $borrowLimit"
         lines += "§b返済日: §7前回 §f$last §7/ 次回 §f$next"
-        // サブ垢・連帯保証人の状態と、操作のボタンを続けて出す
+        // サブ垢・連帯保証人の状態と、操作のボタンを続けて出す（旧リボの間は、届いている依頼とヘルプだけ）
         val screen = ChatLines().texts(lines)
-        linkHandler.appendSummary(screen, player, contract)
+        if (loan != null && loan.legacy) {
+            linkHandler.appendLegacySummary(screen, contract)
+        } else {
+            linkHandler.appendSummary(screen, player, contract)
+        }
         screen.send(plugin, player)
     }
 
