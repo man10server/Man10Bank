@@ -3,6 +3,7 @@ package red.man10.man10bank.command.serverloan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.bukkit.Bukkit
+import org.bukkit.Sound
 import org.bukkit.entity.Player
 import red.man10.man10bank.Man10Bank
 import red.man10.man10bank.api.model.response.ServerLoanContract
@@ -137,12 +138,14 @@ class ServerLoanLinkHandler(
 
     /**
      * 届いている依頼を知らせる（ログイン時と、依頼された瞬間に同じサーバーにいたとき）。
+     * 借金の責任を負う話なので、見落とされないように音を鳴らし、責任についての一文も添える。
      * @param inviterDebt 依頼者のリボの現在の残債。取得できなかった場合は null。
      */
     fun notifyInvite(player: Player, inviterName: String, inviterDebt: Double?) {
         val lines = ChatLines()
-        appendInvite(lines, inviterName, inviterDebt)
+        appendInvite(lines, inviterName, inviterDebt, withWarning = true)
         lines.send(plugin, player)
+        playAlert(player)
     }
 
     /** contract の持ち主に届いている依頼の、依頼者のリボの現在の残債。依頼が無い・取得できない場合は null。 */
@@ -151,12 +154,22 @@ class ServerLoanLinkHandler(
         return service.get(UUID.fromString(invite.ownerUuid)).getOrNull()?.borrowAmount
     }
 
-    // 依頼された側が、確認の画面を開く前から相手の借入額を分かるように、通知にも残債を出す。
-    private fun appendInvite(lines: ChatLines, inviterName: String, inviterDebt: Double?) {
+    /**
+     * 届いている依頼の行。確認の画面を開く前から相手の借入額が分かるように、残債も出す。
+     * @param withWarning 責任についての一文を添えるかどうか（/mrevo の概要など、行数に余裕が無い画面では省く）。
+     */
+    private fun appendInvite(lines: ChatLines, inviterName: String, inviterDebt: Double?, withWarning: Boolean = false) {
         val debt = inviterDebt?.let { " §7/ 相手の残債 ${BalanceFormats.coloredYen(it)}" } ?: ""
-        lines.text("§e§lリボへの追加の依頼が届いています")
+        lines.text("§c§l⚠ §e§lリボへの追加の依頼が届いています §c§l⚠")
         lines.text("§7依頼者 §f$inviterName$debt")
+        if (withWarning) lines.text("§c§n同意すると、相手の借金の責任を一緒に負います")
         lines.row(REVIEW_BUTTON, DECLINE_BUTTON)
+    }
+
+    /** 注意を引くための音。 */
+    private fun playAlert(player: Player) {
+        val play = Runnable { player.playSound(player.location, Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 1f) }
+        if (Bukkit.isPrimaryThread()) play.run() else plugin.server.scheduler.runTask(plugin, play)
     }
 
     // ===== 状態の表示 =====
@@ -292,24 +305,26 @@ class ServerLoanLinkHandler(
         val owner = invite.ownerPlayer.ifBlank { invite.ownerUuid }
 
         if (!confirmed(player, ConfirmAction.ACCEPT, ownerUuid)) {
+            // 借金の責任を負う同意なので、警告色の見出しにし、読み飛ばしてほしくない要点に下線を引く。
             val ownerDebt = service.get(ownerUuid).getOrNull()?.borrowAmount
             val lines = ChatLines()
-                .text("§e§l== サブ垢・連帯保証人の確認 ==")
-                .text("§f$owner §bがあなたの追加を依頼しています")
-                .text("§c§l同意すると、相手の借金の責任を一緒に負います")
-            ownerDebt?.let { lines.text("§7- §f相手のリボの残債: ${BalanceFormats.coloredYen(it)}") }
+                .text("§c§l⚠ 借金の責任を負うことの確認 ⚠")
+                .text("§f$owner §eからリボへの追加の依頼です")
+                .text("§c§l§n同意すると、相手の借金の責任を一緒に負います")
+            ownerDebt?.let { lines.text("§7- §f相手の今の残債: §e§l§n${BalanceFormats.amount(it)}円") }
             lines
-                .text("§7- §f返済は、足りない分をあなたの口座からも引き落とし")
-                .text("§7- §f相手が延滞すると、あなたも借入・出金・送金が不可")
-                .text("§7- §fあなたの残債は相手のリボに合算（戻せません）")
+                .text("§7- §f返済は、足りない分を§c§nあなたの口座からも引き落とし")
+                .text("§7- §f相手が延滞すると、§c§nあなたも借入・出金・送金が不可")
+                .text("§7- §fあなたの残債は相手のリボに合算（§c§n戻せません§f）")
                 .text("§7- §f参加中は、あなたが借りた分も相手のリボの残債")
-                .text("§7- §fやめられるのは、残債が0円のときだけです")
+                .text("§7- §fやめられるのは、§n残債が0円のときだけ§fです")
                 .row(
                     ChatLines.runButton("§a§l§n[同意して参加する]", "/mrevo link accept", "$owner の借金の責任を一緒に負うことに同意する"),
                     DECLINE_BUTTON,
                     ChatLines.label("§7←${CONFIRM_WINDOW_MS / 1000}秒以内"),
                 )
                 .send(plugin, player)
+            playAlert(player)
             return
         }
 
