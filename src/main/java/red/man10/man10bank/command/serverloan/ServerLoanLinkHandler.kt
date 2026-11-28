@@ -105,7 +105,7 @@ class ServerLoanLinkHandler(
 
     /**
      * /mrevo の概要の末尾に足す、サブ垢・連帯保証人の状態と操作ボタン。
-     * 概要は全体で10行（チャットを開かなくても見える行数）に収めるので、ここで足すのは3行まで。
+     * 概要は全体で10行（チャットを開かなくても見える行数）に収めるので、ここで足すのは4行まで。
      */
     suspend fun appendSummary(lines: ChatLines, player: Player, contract: ServerLoanContract?) {
         val member = contract != null && ServerLoanContractView.isMember(contract, player.uniqueId)
@@ -128,7 +128,7 @@ class ServerLoanLinkHandler(
                 return
             }
         }
-        lines.text(RULE_LINE)
+        lines.texts(RULE_LINES)
         if (member) {
             lines.row(STATUS_BUTTON, HELP_BUTTON)
         } else {
@@ -202,7 +202,7 @@ class ServerLoanLinkHandler(
                 ChatLines.runButton("§c§l§n[取り消す]", "/mrevo link cancel $name", "$name への依頼を取り消す"),
             )
         }
-        lines.text(RULE_LINE)
+        lines.texts(RULE_LINES)
         lines.row(ADD_BUTTON)
     }
 
@@ -406,8 +406,11 @@ class ServerLoanLinkHandler(
         private const val CONFIRM_WINDOW_MS = 30_000L
         private val LINK_SUBCOMMANDS = listOf("accept", "decline", "cancel", "leave")
 
-        /** リボを使うときの決まり。/mrevo の概要と借入の確認に出す。 */
-        const val RULE_LINE = "§c※サブ垢がある場合は、サブ垢の登録が必須です"
+        /** リボを使うときの決まりと、守らなかった場合の扱い。/mrevo の概要・状態の画面・借入の確認に出す。 */
+        val RULE_LINES = listOf(
+            "§c※サブ垢がある場合は、サブ垢の登録が必須です",
+            "§c※未登録が発覚した場合は、処罰の対象になります",
+        )
 
         private val ADD_BUTTON = ChatLines.suggestButton(
             "§b§l§n[サブ垢・保証人を追加]", "/mrevo add ", "サブ垢・連帯保証人をリボに追加する（クリック後、相手の名前を入力）")

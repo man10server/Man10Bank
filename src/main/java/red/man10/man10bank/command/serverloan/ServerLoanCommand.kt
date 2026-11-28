@@ -134,7 +134,7 @@ class ServerLoanCommand(
             ChatLines()
                 .text("§l以下の内容で借入を実行します")
                 .text("§7- 借入金額: §e§l${BalanceFormats.coloredYen(amount)}")
-                .text(ServerLoanLinkHandler.RULE_LINE)
+                .texts(ServerLoanLinkHandler.RULE_LINES)
                 .row(
                     ChatLines.runButton("§a§l§n[借入を確定する]", "/mrevo borrow $amountText", "この内容で借りる"),
                     ChatLines.label("§7←${CONFIRM_WINDOW_MS / 1000}秒以内にクリック"),
@@ -164,12 +164,11 @@ class ServerLoanCommand(
         val borrowLimit = BalanceFormats.coloredYen(limitRes.getOrNull() ?: 0.0)
         val last = loan?.lastPayDate?.let { DateFormats.toDate(it) } ?: "なし"
         val next = info?.nextRepayDate?.let { DateFormats.toDate(it) } ?: "なし"
-        lines += "§b借入額: $borrow"
+        lines += "§b借入額: $borrow §7（日利息 $daily§7）"
         lines += "§b支払額(設定): $payment"
         info?.nextPaymentAmount?.let { lines += "§b次回支払額: ${BalanceFormats.coloredYen(it)}" }
-        // チャットを開かなくても全体が見えるよう、概要は10行に収める（返済日は1行にまとめる）。
+        // チャットを開かなくても全体が見えるよう、概要は10行に収める（日利息は借入額の行に、返済日は1行にまとめる）。
         lines += listOf(
-            "§b日利息: $daily",
             "§b借入上限: $borrowLimit",
             "§b返済日: §7前回 §f$last §7/ 次回 §f$next",
         )
