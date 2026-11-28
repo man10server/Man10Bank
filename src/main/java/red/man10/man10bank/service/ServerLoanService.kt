@@ -3,6 +3,7 @@ package red.man10.man10bank.service
 import org.bukkit.entity.Player
 import red.man10.man10bank.Man10Bank
 import red.man10.man10bank.api.ServerLoanApiClient
+import red.man10.man10bank.api.error.ApiHttpException
 import red.man10.man10bank.api.model.request.ServerLoanBorrowBodyRequest
 import red.man10.man10bank.api.model.response.ServerLoan
 import red.man10.man10bank.api.model.response.ServerLoanContract
@@ -47,11 +48,12 @@ class ServerLoanService(
 
             val borrowText = BalanceFormats.amount(loan.borrowAmount)
             val title = if (loan.legacy) "まんじゅうリボ(旧)" else "まんじゅうリボ"
-            val paymentText = loan.paymentAmount?.let { BalanceFormats.amount(it) } ?: "未設定"
+            // 次回の定期返済で実際に引き落とされる額（支払額の設定と最低返済額の大きいほう）を出す。
+            val paymentText = (payInfo?.nextPaymentAmount ?: loan.paymentAmount)?.let { BalanceFormats.amount(it) } ?: "未設定"
             val nextDateText = payInfo?.nextRepayDate?.let { DateFormats.toDate(it) } ?: "不明"
 
             "§b§l$title: §c§l${borrowText}円§r\n" +
-            "§b§l支払額: §c§l${paymentText}円§r\n" +
+            "§b§l次回支払額: §c§l${paymentText}円§r\n" +
             "§b§l次の支払日: §c§l${nextDateText}§r"
         }
     }
@@ -125,6 +127,7 @@ class ServerLoanService(
     /**
      * 支払額の設定（プレイヤー指定）。
      * - 正の数のみ許容
+     * - 今の残債に対する最低返済額より少ない額は、銀行サーバーが拒否する。そのときは最低返済額を添えて知らせる。
      */
     suspend fun setPaymentAmount(player: Player, paymentAmount: Double) {
         if (!featureToggles.isEnabled(FeatureToggleService.Feature.SERVER_LOAN)) {
@@ -140,6 +143,10 @@ class ServerLoanService(
             val updated = result.getOrNull()
             val info = updated?.paymentAmount?.let { BalanceFormats.coloredYen(it) } ?: "未設定"
             Messages.send(plugin, player, "支払額を更新しました。支払額: $info")
+        } else if ((result.exceptionOrNull() as? ApiHttpException)?.code == "PaymentAmountBelowMinimum") {
+            val minimum = api.paymentInfo(player.uniqueId).getOrNull()?.minimumPaymentAmount
+            val minimumText = minimum?.let { "（${BalanceFormats.coloredYen(it)}§c）" } ?: ""
+            Messages.error(plugin, player, "最低返済額${minimumText}より少ない額は設定できません")
         } else {
             val msg = result.errorMessage()
             Messages.error(plugin, player, "支払額の更新に失敗しました: $msg")
