@@ -2,16 +2,23 @@ package red.man10.man10bank.api.model.response
 
 import kotlinx.serialization.Serializable
 
+/**
+ * プレイヤーが使っているリボ。
+ * - borrowAmount: 残債（元本 + 利息）。principal はそのうちの元本。
+ * - legacy: true のときは旧リボ（以前の仕組みで借りたまま残っている残債。利息なし・借入不可）。
+ *   旧リボが残っているプレイヤーには、銀行サーバーが新しいリボの代わりに旧リボを返す。
+ */
 @Serializable
 data class ServerLoan(
     val id: Int? = null,
     val player: String,
     val uuid: String,
-    val borrowDate: String? = null,
     val lastPayDate: String? = null,
     val borrowAmount: Double? = null,
+    val principal: Double? = null,
     val paymentAmount: Double? = null,
     val stopInterest: Boolean? = null,
+    val legacy: Boolean = false,
 )
 
 @Serializable

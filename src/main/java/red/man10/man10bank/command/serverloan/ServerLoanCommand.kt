@@ -24,6 +24,9 @@ import java.util.concurrent.ConcurrentHashMap
  * - /mrevo add <プレイヤー>: サブ垢・連帯保証人の追加（[ServerLoanLinkHandler]）
  * - /mrevo link ...: サブ垢・連帯保証人の状態の表示、依頼への同意など（[ServerLoanLinkHandler]）
  * - /mrevo help: ヘルプ
+ *
+ * 旧リボ（以前の仕組みで借りたまま残っている残債）があるプレイヤーには、同じ画面に旧リボを表示する。
+ * 旧リボが残っている間は borrow ができず、pay / payment / log は旧リボに対して行われる。
  */
 class ServerLoanCommand(
     private val plugin: Man10Bank,
@@ -119,6 +122,16 @@ class ServerLoanCommand(
         val pending = borrowConfirmations[key]
         // handleBorrowWithConfirm は scope.launch（非メインスレッド）から呼ばれるため、
         // プレイヤー通知はメインへディスパッチする3引数版を使う（DESIGN 3.5）。
+        // 旧リボが残っている間は借りられない。借入上限の話をする前に、そのことを伝える。
+        val loan = service.get(player).getOrNull()
+        if (loan != null && loan.legacy) {
+            ChatLines()
+                .text("§c旧リボを完済するまで、新しく借りることはできません")
+                .text("§7旧リボの残債: ${BalanceFormats.coloredYen(loan.borrowAmount ?: 0.0)}")
+                .text("§7返済するには §f/mrevo pay <金額>")
+                .send(plugin, player)
+            return
+        }
         val limit = service.borrowLimit(player).getOrNull()
         if (limit == null) {
             Messages.error(plugin, player, "借入上限の取得に失敗しました。")
@@ -164,17 +177,25 @@ class ServerLoanCommand(
         val borrowLimit = BalanceFormats.coloredYen(limitRes.getOrNull() ?: 0.0)
         val last = loan?.lastPayDate?.let { DateFormats.toDate(it) } ?: "なし"
         val next = info?.nextRepayDate?.let { DateFormats.toDate(it) } ?: "なし"
-        lines += "§b借入額: $borrow §7（日利息 $daily§7）"
+        // チャットを開かなくても全体が見えるよう、概要は10行に収める（日利息は借入額の行に、返済日は1行にまとめる）。
+        if (loan != null && loan.legacy) {
+            // 旧リボ: 利息が付かず、借りられないので、借入上限の代わりに旧リボであることを出す。
+            lines += "§6§l【旧リボ】§f完済するまで新しく借りられません"
+            lines += "§b借入額: $borrow §7（利息なし）"
+        } else {
+            lines += "§b借入額: $borrow §7（日利息 $daily§7）"
+        }
         lines += "§b支払額(設定): $payment"
         info?.nextPaymentAmount?.let { lines += "§b次回支払額: ${BalanceFormats.coloredYen(it)}" }
-        // チャットを開かなくても全体が見えるよう、概要は10行に収める（日利息は借入額の行に、返済日は1行にまとめる）。
-        lines += listOf(
-            "§b借入上限: $borrowLimit",
-            "§b返済日: §7前回 §f$last §7/ 次回 §f$next",
-        )
-        // サブ垢・連帯保証人の状態と、操作のボタンを続けて出す
+        if (loan == null || !loan.legacy) lines += "§b借入上限: $borrowLimit"
+        lines += "§b返済日: §7前回 §f$last §7/ 次回 §f$next"
+        // サブ垢・連帯保証人の状態と、操作のボタンを続けて出す（旧リボの間は、届いている依頼とヘルプだけ）
         val screen = ChatLines().texts(lines)
-        linkHandler.appendSummary(screen, player, contract)
+        if (loan != null && loan.legacy) {
+            linkHandler.appendLegacySummary(screen, contract)
+        } else {
+            linkHandler.appendSummary(screen, player, contract)
+        }
         screen.send(plugin, player)
     }
 

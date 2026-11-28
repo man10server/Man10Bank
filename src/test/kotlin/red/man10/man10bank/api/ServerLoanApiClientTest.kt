@@ -22,6 +22,7 @@ import java.util.UUID
  * ServerLoanApiClient のテスト（Ktor MockEngine）。
  * - 延滞状態の照会が GET /api/ServerLoan/{uuid}/overdue を呼び、overdue をデコードすること。
  * - 契約の共有（リンク）の各操作が、決められたパスとクエリで呼ばれ、契約の状態をデコードすること。
+ * - 旧リボかどうか（legacy）をデコードし、無ければ新しいリボとして扱うこと。
  */
 @DisplayName("ServerLoanApiClient のテスト")
 class ServerLoanApiClientTest {
@@ -120,6 +121,32 @@ class ServerLoanApiClientTest {
             Triple(HttpMethod.Post, "$base/remove", mapOf("operator" to "admin")),
             callLinkApi { forceUnlink(uuid, "admin") },
         )
+    }
+
+    @Test
+    @DisplayName("getが旧リボのレスポンス（legacy=true）をデコードする")
+    fun getDecodesLegacyLoan() = runBlocking {
+        val body = """{"id":3,"player":"Alice","uuid":"$uuid","lastPayDate":"2026-11-23T03:00:00","borrowAmount":500000,"principal":500000,"paymentAmount":10000,"stopInterest":true,"legacy":true}"""
+        val engine = MockEngine { respond(body, HttpStatusCode.OK, json) }
+        HttpClientFactory.create(config(), engine).use {
+            val loan = ServerLoanApiClient(it).get(uuid).getOrThrow()
+            assertTrue(loan.legacy)
+            assertEquals(500000.0, loan.borrowAmount)
+            assertEquals(10000.0, loan.paymentAmount)
+        }
+    }
+
+    @Test
+    @DisplayName("getはlegacyが無いレスポンス（以前の銀行サーバー）を新しいリボとして扱う")
+    fun getTreatsMissingLegacyAsCurrentLoan() = runBlocking {
+        val body = """{"id":3,"player":"Alice","uuid":"$uuid","borrowDate":"2026-11-01T00:00:00","lastPayDate":"2026-11-23T03:00:00","borrowAmount":12000,"paymentAmount":1,"stopInterest":false}"""
+        val engine = MockEngine { respond(body, HttpStatusCode.OK, json) }
+        HttpClientFactory.create(config(), engine).use {
+            val loan = ServerLoanApiClient(it).get(uuid).getOrThrow()
+            assertEquals(false, loan.legacy)
+            assertEquals(12000.0, loan.borrowAmount)
+            assertEquals(null, loan.principal)
+        }
     }
 
     @Test

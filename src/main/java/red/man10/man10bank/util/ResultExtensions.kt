@@ -26,6 +26,7 @@ fun localizedMessageForCode(code: String?): String? = when (code) {
     "EstateNoChange" -> "資産に変更はありません"
     "LoanNotFound" -> "ローンが見つかりません"
     "BorrowLimitExceeded" -> "借入上限を超えています"
+    "LegacyLoanOutstanding" -> "旧リボを完済するまで借りられません（一緒にリボを使っている人の旧リボも含みます）"
     "NoRepaymentNeeded" -> "返済の必要はありません"
     "BeforePaybackDate" -> "返済期限前です"
     // リボのサブ垢・連帯保証人（サーバーの文言は「契約の共有」の用語なので、画面の用語に合わせて言い換える）

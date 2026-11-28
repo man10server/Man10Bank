@@ -137,6 +137,21 @@ class ServerLoanLinkHandler(
     }
 
     /**
+     * 旧リボが残っているプレイヤーの /mrevo の概要の末尾に足す行。
+     * 旧リボは借りられないので、サブ垢・連帯保証人の状態、登録の決まり、追加のボタンは出さない
+     * （/mrevo add と /mrevo link のコマンド自体は使える）。
+     * 届いている依頼だけは、返事が要るので知らせる。
+     */
+    suspend fun appendLegacySummary(lines: ChatLines, contract: ServerLoanContract?) {
+        val inviter = contract?.let { ServerLoanContractView.inviterName(it) }
+        if (contract != null && inviter != null) {
+            appendInvite(lines, inviter, inviterDebt(contract))
+            return
+        }
+        lines.row(HELP_BUTTON)
+    }
+
+    /**
      * 届いている依頼を知らせる（ログイン時と、依頼された瞬間に同じサーバーにいたとき）。
      * 借金の責任を負う話なので、見落とされないように音を鳴らし、責任についての一文も添える。
      * @param inviterDebt 依頼者のリボの現在の残債。取得できなかった場合は null。
