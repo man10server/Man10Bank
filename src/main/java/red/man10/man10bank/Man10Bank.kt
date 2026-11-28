@@ -27,6 +27,7 @@ import red.man10.man10bank.command.cheque.ChequeCommand
 import red.man10.man10bank.ui.UIService
 import red.man10.man10bank.api.ServerLoanApiClient
 import red.man10.man10bank.command.serverloan.ServerLoanCommand
+import red.man10.man10bank.command.serverloan.ServerLoanInviteNotifier
 import red.man10.man10bank.command.serverloan.ServerLoanLinkHandler
 import red.man10.man10bank.api.LoanApiClient
 import red.man10.man10bank.command.transaction.BalLogCommand
@@ -212,6 +213,7 @@ class Man10Bank : JavaPlugin(), Listener {
         server.pluginManager.registerEvents(estateService, this)
         server.pluginManager.registerEvents(cashItemManager, this)
         server.pluginManager.registerEvents(overdueWorldGuard, this)
+        server.pluginManager.registerEvents(ServerLoanInviteNotifier(this, scope, serverLoanService, serverLoanLinkHandler), this)
     }
 
     private fun registerProviders() {
