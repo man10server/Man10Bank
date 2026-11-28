@@ -10,6 +10,7 @@ import red.man10.man10bank.api.model.response.PaymentInfoResponse
 import red.man10.man10bank.api.model.response.ServerLoan
 import red.man10.man10bank.api.model.response.ServerLoanContract
 import red.man10.man10bank.api.model.response.ServerLoanLog
+import red.man10.man10bank.api.model.response.ServerLoanStatistics
 import java.util.UUID
 
 /** /api/ServerLoan 用のAPIクライアント */
@@ -44,6 +45,9 @@ class ServerLoanApiClient(private val client: HttpClient) {
     /** 運営用: 残債があるすべてのリボの日利を、今の設定の日利に書き換える。書き換えた数を返す。 */
     suspend fun applyInterestRate(): Result<Int> =
         client.postJson<InterestRateApplyResponse>("/api/ServerLoan/apply-interest-rate").map { it.updated }
+
+    /** 運営用: 新しいリボ全体の統計（借入元金・発生利息・返済元金・支払利息の累計と、今の残り）。 */
+    suspend fun statistics(): Result<ServerLoanStatistics> = client.getJson("/api/ServerLoan/statistics")
 
     suspend fun borrowLimit(uuid: UUID): Result<Double> =
         client.getJson<BorrowLimitResponse>("/api/ServerLoan/${uuid}/borrow-limit").map { it.limit }

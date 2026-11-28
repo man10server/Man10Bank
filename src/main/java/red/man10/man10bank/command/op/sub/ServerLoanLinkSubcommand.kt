@@ -8,6 +8,7 @@ import red.man10.man10bank.Man10Bank
 import red.man10.man10bank.api.model.response.ServerLoanContract
 import red.man10.man10bank.command.op.BankOpSubcommand
 import red.man10.man10bank.command.serverloan.ServerLoanContractView
+import red.man10.man10bank.command.serverloan.ServerLoanStatisticsView
 import red.man10.man10bank.service.PlayerLookupService
 import red.man10.man10bank.service.PlayerLookupService.ResolvedPlayer
 import red.man10.man10bank.service.ServerLoanService
@@ -17,7 +18,7 @@ import red.man10.man10bank.util.RateFormats
 import red.man10.man10bank.util.errorMessage
 
 /**
- * /bankop serverloan - リボのサブ垢・連帯保証人と、金利を運営が操作する。
+ * /bankop serverloan - リボのサブ垢・連帯保証人と金利を運営が操作し、リボ全体の統計を表示する。
  * - info <プレイヤー>: そのプレイヤーが使っているリボの残債・日利と、本垢・サブ垢・連帯保証人・確認待ちの依頼を表示
  * - link <追加するプレイヤー> <本垢> [resetlimit]: 本人たちの手続きなしで、本垢のリボに追加する（延滞中でも可）。
  *   追加するプレイヤーの残債は本垢のリボへ合算される。resetlimit を付けると、罰則としてリボの借入枠を初期枠に戻す。
@@ -27,6 +28,7 @@ import red.man10.man10bank.util.errorMessage
  *   残債があるリボだけが対象。設定と違う日利にしたリボは、完済するまで追加で借りられず、完済して借り直すと設定の日利に戻る。
  * - applyrate confirm: 残債があるすべてのリボの日利を、今の設定の日利に書き換える。
  *   金利の設定を変えても、借りている最中のリボの日利は変わらない。既存のリボにも適用したいときに使う。
+ * - stats: 新しいリボ全体の統計（借入元金・返済元金・発生利息・支払利息の累計と支払率、今の残り）を表示する。旧リボは含まない。
  *
  * 延滞の状態は本垢のリボのものを共有するため、延滞しているアカウントがあるときは、そちらを本垢に指定する。
  */
@@ -39,7 +41,7 @@ class ServerLoanLinkSubcommand(
 
     override val name: String = "serverloan"
     override val usage: String =
-        "/bankop serverloan <info <player>|link <追加するplayer> <本垢> [resetlimit]|unlink <player>|rate <player> <日利%>|applyrate confirm> - リボのサブ垢・連帯保証人と金利を操作"
+        "/bankop serverloan <info <player>|link <追加するplayer> <本垢> [resetlimit]|unlink <player>|rate <player> <日利%>|applyrate confirm|stats> - リボのサブ垢・連帯保証人と金利の操作、統計の表示"
 
     override fun handle(sender: CommandSender, args: List<String>): Boolean {
         when (args.getOrNull(1)?.lowercase()) {
@@ -48,6 +50,7 @@ class ServerLoanLinkSubcommand(
             "unlink" -> unlink(sender, args.getOrNull(2))
             "rate" -> rate(sender, args.getOrNull(2), args.getOrNull(3))
             "applyrate" -> applyRate(sender, args.getOrNull(2))
+            "stats" -> stats(sender)
             else -> Messages.warn(sender, "使い方: $usage")
         }
         return true
@@ -145,6 +148,18 @@ class ServerLoanLinkSubcommand(
         }
     }
 
+    private fun stats(sender: CommandSender) {
+        scope.launch {
+            val result = service.statistics()
+            val stats = result.getOrNull()
+            if (stats == null) {
+                Messages.error(plugin, sender, "リボの統計の取得に失敗しました: ${result.errorMessage()}")
+                return@launch
+            }
+            Messages.sendMultiline(plugin, sender, ServerLoanStatisticsView.lines(stats).joinToString("\n"))
+        }
+    }
+
     private fun link(sender: CommandSender, memberName: String?, ownerName: String?, flag: String?) {
         if (memberName.isNullOrBlank() || ownerName.isNullOrBlank() || (flag != null && !flag.equals(RESET_LIMIT_FLAG, ignoreCase = true))) {
             Messages.warn(sender, "使い方: /bankop serverloan link <追加するplayer> <本垢> [$RESET_LIMIT_FLAG]")
@@ -201,6 +216,6 @@ class ServerLoanLinkSubcommand(
     private companion object {
         const val RESET_LIMIT_FLAG = "resetlimit"
         const val CONFIRM_FLAG = "confirm"
-        val ACTIONS = listOf("info", "link", "unlink", "rate", "applyrate")
+        val ACTIONS = listOf("info", "link", "unlink", "rate", "applyrate", "stats")
     }
 }
