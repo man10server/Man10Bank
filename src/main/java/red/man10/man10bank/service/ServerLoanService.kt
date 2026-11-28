@@ -18,6 +18,9 @@ import java.util.UUID
 /**
  * サーバーローン（リボ、/mrevo）のサービス。
  * 借入・返済・借入枠の計算などは銀行サーバーが行い、ここは API の呼び出しとプレイヤーへの結果の通知を受け持つ。
+ *
+ * 旧リボ（以前の仕組みで借りたまま残っている残債）があるプレイヤーには、銀行サーバーが同じ API で旧リボを返す
+ * （[ServerLoan.legacy] が true）。返済や支払額の設定も、同じ呼び出しのまま旧リボに対して行われる。
  */
 class ServerLoanService(
     private val plugin: Man10Bank,
@@ -43,10 +46,11 @@ class ServerLoanService(
             }
 
             val borrowText = BalanceFormats.amount(loan.borrowAmount)
+            val title = if (loan.legacy) "まんじゅうリボ(旧)" else "まんじゅうリボ"
             val paymentText = loan.paymentAmount?.let { BalanceFormats.amount(it) } ?: "未設定"
             val nextDateText = payInfo?.nextRepayDate?.let { DateFormats.toDate(it) } ?: "不明"
 
-            "§b§lまんじゅうリボ: §c§l${borrowText}円§r\n" +
+            "§b§l$title: §c§l${borrowText}円§r\n" +
             "§b§l支払額: §c§l${paymentText}円§r\n" +
             "§b§l次の支払日: §c§l${nextDateText}§r"
         }
@@ -109,6 +113,9 @@ class ServerLoanService(
             val loan = result.getOrNull()
             val remainingInfo = loan?.borrowAmount?.let { BalanceFormats.coloredYen(it) } ?: "不明"
             Messages.send(plugin, player, "§a返済に成功しました。金額: ${BalanceFormats.coloredYen(amount)} §a残額: $remainingInfo")
+            if (loan != null && loan.legacy && (loan.borrowAmount ?: 0.0) <= 0.0) {
+                Messages.send(plugin, player, "§a§l旧リボを完済しました。§a新しいリボを使えます")
+            }
         } else {
             val msg = result.errorMessage()
             Messages.error(plugin, player, "返済に失敗しました: $msg")
