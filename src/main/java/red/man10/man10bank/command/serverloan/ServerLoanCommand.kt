@@ -11,6 +11,7 @@ import red.man10.man10bank.util.BalanceFormats
 import red.man10.man10bank.util.ChatLines
 import red.man10.man10bank.util.Messages
 import red.man10.man10bank.util.DateFormats
+import red.man10.man10bank.util.RateFormats
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -132,6 +133,18 @@ class ServerLoanCommand(
                 .send(plugin, player)
             return
         }
+        // 借りた後に金利の設定が変わった場合は、今の残債（以前の金利のまま）を完済するまで借りられない。
+        val info = service.paymentInfo(player).getOrNull()
+        if (info != null && info.interestRateChanged) {
+            val lines = ChatLines().text("§c金利が変わったため、完済まで借りられません")
+            val oldRate = info.dailyInterestRate
+            val newRate = info.currentDailyInterestRate
+            if (oldRate != null && newRate != null) {
+                lines.text("§7今の残債の日利: §f${RateFormats.percent(oldRate)} §7/ 完済後に借りる分: §f${RateFormats.percent(newRate)}")
+            }
+            lines.text("§7返済するには §f/mrevo pay <金額>").send(plugin, player)
+            return
+        }
         val limit = service.borrowLimit(player).getOrNull()
         if (limit == null) {
             Messages.error(plugin, player, "借入上限の取得に失敗しました。")
@@ -183,11 +196,20 @@ class ServerLoanCommand(
             lines += "§6§l【旧リボ】§f完済するまで新しく借りられません"
             lines += "§b借入額: $borrow §7（利息なし）"
         } else {
-            lines += "§b借入額: $borrow §7（日利息 $daily§7）"
+            // 日利はリボごとに決まる（借り始めたときの設定値）ので、利息の額と一緒に出す。
+            val rate = info?.dailyInterestRate?.let { "日利${RateFormats.percent(it)}" } ?: "日利息"
+            lines += "§b借入額: $borrow §7（$rate $daily§7）"
         }
         lines += "§b支払額(設定): $payment"
         info?.nextPaymentAmount?.let { lines += "§b次回支払額: ${BalanceFormats.coloredYen(it)}" }
-        if (loan == null || !loan.legacy) lines += "§b借入上限: $borrowLimit"
+        if (loan == null || !loan.legacy) {
+            // 金利の設定が変わった後は、完済するまで借りられないので、借入上限の代わりにそのことを出す。
+            lines += if (info != null && info.interestRateChanged) {
+                "§c金利が変わったため、完済まで借りられません"
+            } else {
+                "§b借入上限: $borrowLimit"
+            }
+        }
         lines += "§b返済日: §7前回 §f$last §7/ 次回 §f$next"
         // サブ垢・連帯保証人の状態と、操作のボタンを続けて出す（旧リボの間は、届いている依頼とヘルプだけ）
         val screen = ChatLines().texts(lines)
