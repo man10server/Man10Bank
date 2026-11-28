@@ -21,8 +21,7 @@ import java.util.concurrent.ConcurrentHashMap
  * - /mrevo pay <金額>: 返済
  * - /mrevo payment <金額>: 支払額設定
  * - /mrevo log <ページ>: ログ表示（ページ）
- * - /mrevo sub <プレイヤー>: サブ垢の登録（[ServerLoanLinkHandler]）
- * - /mrevo guarantor <プレイヤー>: 連帯保証人の追加（[ServerLoanLinkHandler]）
+ * - /mrevo add <プレイヤー>: サブ垢・連帯保証人の追加（[ServerLoanLinkHandler]）
  * - /mrevo link ...: サブ垢・連帯保証人の状態の表示、依頼への同意など（[ServerLoanLinkHandler]）
  * - /mrevo help: ヘルプ
  */
@@ -87,12 +86,8 @@ class ServerLoanCommand(
                 scope.launch { showLogs(player, page, limit) }
                 return true
             }
-            "sub" -> {
-                linkHandler.handleInvite(player, ServerLoanLinkHandler.Kind.SUB, args.drop(1))
-                return true
-            }
-            "guarantor" -> {
-                linkHandler.handleInvite(player, ServerLoanLinkHandler.Kind.GUARANTOR, args.drop(1))
+            "add" -> {
+                linkHandler.handleInvite(player, args.drop(1))
                 return true
             }
             "link" -> {
@@ -107,8 +102,8 @@ class ServerLoanCommand(
     override fun tabComplete(sender: CommandSender, label: String, args: Array<out String>): List<String> {
         if (args.isEmpty()) return emptyList()
         return when {
-            args.size == 1 -> listOf("help", "borrow", "pay", "payment", "log", "sub", "guarantor", "link")
-            args[0].lowercase() in setOf("sub", "guarantor") -> linkHandler.tabCompleteInvite(args.drop(1))
+            args.size == 1 -> listOf("help", "borrow", "pay", "payment", "log", "add", "link")
+            args[0].lowercase() == "add" -> linkHandler.tabCompleteInvite(args.drop(1))
             args[0].lowercase() == "link" -> linkHandler.tabCompleteLink(args.drop(1))
             else -> emptyList()
         }
