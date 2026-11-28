@@ -82,25 +82,24 @@ class ServerLoanLinkSubcommand(
                 Messages.error(plugin, sender, "リボの状態の取得に失敗しました: ${result.errorMessage()}")
                 return@launch
             }
-            sendContract(sender, "§e§n == ${target.name} のリボ（サブ垢・連帯保証人） ==", target, contract, loanLine(target))
+            sendContract(sender, "§e§n == ${target.name} のリボ（サブ垢・連帯保証人） ==", target, contract, loanLines(target))
         }
     }
 
-    /** info の先頭に出す、残債と日利の1行。旧リボが残っているプレイヤーは旧リボを出す。取得できなければ null。 */
-    private suspend fun loanLine(target: ResolvedPlayer): String? {
-        val loan = service.get(target.uuid).getOrNull() ?: return null
+    /** info の先頭に出す、残債と日利の行。旧リボが残っているプレイヤーは旧リボを出す。取得できなければ空。 */
+    private suspend fun loanLines(target: ResolvedPlayer): List<String> {
+        val loan = service.get(target.uuid).getOrNull() ?: return emptyList()
         val debt = BalanceFormats.coloredYen(loan.borrowAmount ?: 0.0)
-        if (loan.legacy) return "§6旧リボの残債: $debt §7（利息なし。完済まで新しく借りられない）"
+        if (loan.legacy) return listOf("§6旧リボの残債: $debt §7（利息なし・借入不可）")
 
         val info = service.paymentInfo(target.uuid).getOrNull()
         val rate = info?.dailyInterestRate?.let { RateFormats.percent(it) } ?: "不明"
+        val lines = mutableListOf("§b残債: $debt §7/ 日利: §f$rate")
         val current = info?.currentDailyInterestRate
-        val changed = if (info != null && info.interestRateChanged && current != null) {
-            " §c（今の設定は ${RateFormats.percent(current)}。完済まで借入不可）"
-        } else {
-            ""
+        if (info != null && info.interestRateChanged && current != null) {
+            lines += "§c今の設定は日利 ${RateFormats.percent(current)}（完済まで借入不可）"
         }
-        return "§b残債: $debt §7/ 日利: §f$rate$changed"
+        return lines
     }
 
     private fun rate(sender: CommandSender, targetName: String?, rateText: String?) {
@@ -119,7 +118,8 @@ class ServerLoanLinkSubcommand(
             }
             Messages.sendMultiline(plugin, sender, listOf(
                 "§a${loan.player} のリボの日利を ${RateFormats.percent(loan.dailyInterestRate ?: rate)} にしました",
-                "§7設定と違う日利のリボは、完済するまで追加で借りられません。完済して借り直すと、設定の日利に戻ります",
+                "§7設定と違う日利の間は、完済まで追加で借りられません",
+                "§7完済して借り直すと、設定の日利に戻ります",
             ).joinToString("\n"))
         }
     }
@@ -127,9 +127,10 @@ class ServerLoanLinkSubcommand(
     private fun applyRate(sender: CommandSender, flag: String?) {
         if (!flag.equals(CONFIRM_FLAG, ignoreCase = true)) {
             Messages.sendMultiline(sender, listOf(
-                "§e残債があるすべてのリボの日利を、今の設定の日利に書き換えます",
-                "§7- 個別に変えた日利（/bankop serverloan rate）も上書きします",
-                "§7- 実行するには: §f/bankop serverloan applyrate $CONFIRM_FLAG",
+                "§e残債がある全リボの日利を、今の設定に書き換えます",
+                "§7- 個別に変えた日利も上書きします",
+                "§7- 実行するには、次のコマンドを入力",
+                "§f/bankop serverloan applyrate $CONFIRM_FLAG",
             ).joinToString("\n"))
             return
         }
@@ -191,9 +192,9 @@ class ServerLoanLinkSubcommand(
     }
 
     private fun sendContract(
-        sender: CommandSender, header: String, target: ResolvedPlayer, contract: ServerLoanContract, loanLine: String? = null,
+        sender: CommandSender, header: String, target: ResolvedPlayer, contract: ServerLoanContract, loanLines: List<String> = emptyList(),
     ) {
-        val lines = listOfNotNull(header, loanLine) + ServerLoanContractView.lines(contract, target.uuid, target.name)
+        val lines = listOf(header) + loanLines + ServerLoanContractView.lines(contract, target.uuid, target.name)
         Messages.sendMultiline(plugin, sender, lines.joinToString("\n"))
     }
 
