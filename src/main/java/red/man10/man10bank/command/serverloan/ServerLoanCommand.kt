@@ -5,6 +5,8 @@ import kotlinx.coroutines.launch
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import red.man10.man10bank.Man10Bank
+import red.man10.man10bank.api.model.response.PaymentInfoResponse
+import red.man10.man10bank.api.model.response.ServerLoan
 import red.man10.man10bank.command.BaseCommand
 import red.man10.man10bank.service.ServerLoanService
 import red.man10.man10bank.util.BalanceFormats
@@ -20,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
  * - /mrevo: 借入状況の概要 + サブ垢・連帯保証人の状態 + 操作のボタン
  * - /mrevo borrow <金額>: 借入
  * - /mrevo pay <金額>: 返済
- * - /mrevo payment <金額>: 支払額設定
+ * - /mrevo payment <金額>: 毎週の支払額の設定（最低返済額より少ない額は設定できない）
  * - /mrevo log <ページ>: ログ表示（ページ）
  * - /mrevo add <プレイヤー>: サブ垢・連帯保証人の追加（[ServerLoanLinkHandler]）
  * - /mrevo link ...: サブ垢・連帯保証人の状態の表示、依頼への同意など（[ServerLoanLinkHandler]）
@@ -185,7 +187,6 @@ class ServerLoanCommand(
         val loan = getRes.getOrNull()
         val info = paymentInfoRes.getOrNull()
         val borrow = BalanceFormats.coloredYen(loan?.borrowAmount?: 0.0)
-        val payment = BalanceFormats.coloredYen(loan?.paymentAmount?: 0.0)
         val daily = BalanceFormats.coloredYen(info?.dailyInterestPerDay?: 0.0)
         val borrowLimit = BalanceFormats.coloredYen(limitRes.getOrNull() ?: 0.0)
         val last = loan?.lastPayDate?.let { DateFormats.toDate(it) } ?: "なし"
@@ -200,8 +201,7 @@ class ServerLoanCommand(
             val rate = info?.dailyInterestRate?.let { "日利${RateFormats.percent(it)}" } ?: "日利息"
             lines += "§b借入額: $borrow §7（$rate $daily§7）"
         }
-        lines += "§b支払額(設定): $payment"
-        info?.nextPaymentAmount?.let { lines += "§b次回支払額: ${BalanceFormats.coloredYen(it)}" }
+        lines += nextPaymentLine(loan, info)
         if (loan == null || !loan.legacy) {
             // 金利の設定が変わった後は、完済するまで借りられないので、借入上限の代わりにそのことを出す。
             lines += if (info != null && info.interestRateChanged) {
@@ -221,12 +221,33 @@ class ServerLoanCommand(
         screen.send(plugin, player)
     }
 
+    /**
+     * 次回の定期返済で引き落とされる額の行。その額が何で決まったか（設定した額・最低返済額・残債の全額）を添える。
+     * 支払額の設定と実際に引き落とされる額を別々の行に出すと、食い違って見えることがあるので、1行にまとめている。
+     * （設定は最低返済額以上でしかできないが、設定した後に残債や利息が増えると、最低返済額のほうが大きくなる。）
+     */
+    private fun nextPaymentLine(loan: ServerLoan?, info: PaymentInfoResponse?): String {
+        val setting = loan?.paymentAmount ?: 0.0
+        // 返済情報を取得できなかったときは、設定だけを出す。
+        val next = info?.nextPaymentAmount ?: return "§b支払額(設定): ${BalanceFormats.coloredYen(setting)}"
+        val debt = loan?.borrowAmount ?: 0.0
+        val reason = when {
+            debt <= 0.0 -> null
+            // 旧リボで支払額が未設定のとき（新しいリボは最低返済額があるので 0 にならない）
+            next <= 0.0 -> "未設定。/mrevo payment で設定"
+            next >= debt -> "残債の全額"
+            setting >= next -> "設定した額"
+            else -> "最低返済額"
+        }
+        return "§b次回支払額: ${BalanceFormats.coloredYen(next)}" + (reason?.let { " §7（$it）" } ?: "")
+    }
+
     private fun sendHelp(sender: CommandSender) {
         val lines = listOf(
             "§b/mrevo §7- ステータスを表示（借入状況/上限）",
             "§b/mrevo borrow <金額> §7- 借入",
             "§b/mrevo pay <金額> §7- 返済",
-            "§b/mrevo payment <金額> §7- 支払額設定",
+            "§b/mrevo payment <金額> §7- 毎週の支払額を設定（最低返済額以上）",
             "§b/mrevo log [ページ] §7- ログ表示",
         ) + linkHandler.helpLines()
         Messages.sendMultiline(sender, lines.joinToString("\n"))

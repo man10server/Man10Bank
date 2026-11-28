@@ -29,6 +29,7 @@ fun localizedMessageForCode(code: String?): String? = when (code) {
     "LegacyLoanOutstanding" -> "旧リボを完済するまで借りられません（一緒にリボを使っている人の旧リボも含みます）"
     "InterestRateChanged" -> "金利が変わったため、今の残債を完済するまで借りられません"
     "LoanHasNoDebt" -> "残債が無いため金利を設定できません（金利は借り始めたときに決まります）"
+    "PaymentAmountBelowMinimum" -> "最低返済額より少ない支払額は設定できません"
     "NoRepaymentNeeded" -> "返済の必要はありません"
     "BeforePaybackDate" -> "返済期限前です"
     // リボのサブ垢・連帯保証人（サーバーの文言は「契約の共有」の用語なので、画面の用語に合わせて言い換える）

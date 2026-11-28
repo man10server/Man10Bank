@@ -178,9 +178,9 @@ class ServerLoanApiClientTest {
     }
 
     @Test
-    @DisplayName("paymentInfoが日利と、金利が変わったかどうかをデコードする（無ければ変わっていない扱い）")
+    @DisplayName("paymentInfoが日利・金利が変わったかどうか・最低返済額をデコードする（無ければ変わっていない扱い）")
     fun paymentInfoDecodesInterestRate() = runBlocking {
-        var body = """{"nextRepayDate":"2026-11-30T03:00:00Z","dailyInterestPerDay":240,"nextPaymentAmount":10000,"dailyInterestRate":0.02,"currentDailyInterestRate":0.03,"interestRateChanged":true}"""
+        var body = """{"nextRepayDate":"2026-11-30T03:00:00Z","dailyInterestPerDay":240,"nextPaymentAmount":10000,"minimumPaymentAmount":8000,"dailyInterestRate":0.02,"currentDailyInterestRate":0.03,"interestRateChanged":true}"""
         val engine = MockEngine { respond(body, HttpStatusCode.OK, json) }
         HttpClientFactory.create(config(), engine).use {
             val api = ServerLoanApiClient(it)
@@ -188,11 +188,13 @@ class ServerLoanApiClientTest {
             assertEquals(0.02, info.dailyInterestRate)
             assertEquals(0.03, info.currentDailyInterestRate)
             assertTrue(info.interestRateChanged)
+            assertEquals(8000.0, info.minimumPaymentAmount)
 
             body = """{"nextRepayDate":"2026-11-30T03:00:00Z","dailyInterestPerDay":240,"nextPaymentAmount":10000}"""
             val old = api.paymentInfo(uuid).getOrThrow()
             assertEquals(null, old.dailyInterestRate)
             assertEquals(false, old.interestRateChanged)
+            assertEquals(null, old.minimumPaymentAmount)
         }
     }
 
