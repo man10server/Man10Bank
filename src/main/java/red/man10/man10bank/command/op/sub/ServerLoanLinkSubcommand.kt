@@ -95,6 +95,9 @@ class ServerLoanLinkSubcommand(
         val info = service.paymentInfo(target.uuid).getOrNull()
         val rate = info?.dailyInterestRate?.let { RateFormats.percent(it) } ?: "不明"
         val lines = mutableListOf("§b残債: $debt §7/ 日利: §f$rate")
+        if (loan.delinquent) {
+            lines += "§4滞納中（利息停止。完済まで借入・出金不可、銀行に入ったお金は毎日回収）"
+        }
         val current = info?.currentDailyInterestRate
         if (info != null && info.interestRateChanged && current != null) {
             lines += "§c今の設定は日利 ${RateFormats.percent(current)}（完済まで借入不可）"

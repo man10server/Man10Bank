@@ -54,7 +54,7 @@ class ServerLoanApiClient(private val client: HttpClient) {
     suspend fun paymentInfo(uuid: UUID): Result<PaymentInfoResponse> =
         client.getJson("/api/ServerLoan/${uuid}/payment-info")
 
-    /** 残債があり、直近の定期返済が失敗のまま（延滞中）かどうか。 */
+    /** 残債があり、延滞中（直近の定期返済が失敗のまま）または滞納中かどうか。 */
     suspend fun isOverdue(uuid: UUID): Result<Boolean> =
         client.getJson<OverdueResponse>("/api/ServerLoan/${uuid}/overdue").map { it.overdue }
 

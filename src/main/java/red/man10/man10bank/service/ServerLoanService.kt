@@ -47,6 +47,11 @@ class ServerLoanService(
             }
 
             val borrowText = BalanceFormats.amount(loan.borrowAmount)
+            // 滞納中は定期返済を行わないので、次回支払額と支払日の代わりに、回収されることを出す。
+            if (loan.delinquent) {
+                return@register "§b§lまんじゅうリボ(滞納中): §c§l${borrowText}円§r\n" +
+                    "§c§l銀行に入ったお金は毎日回収されます§r"
+            }
             val title = if (loan.legacy) "まんじゅうリボ(旧)" else "まんじゅうリボ"
             // 次回の定期返済で実際に引き落とされる額（支払額の設定と最低返済額の大きいほう）を出す。
             val paymentText = (payInfo?.nextPaymentAmount ?: loan.paymentAmount)?.let { BalanceFormats.amount(it) } ?: "未設定"
@@ -110,11 +115,14 @@ class ServerLoanService(
             Messages.error(plugin, player, "金額が不正です。正の数を指定してください。")
             return
         }
+        // 残債を超える分は返済されないので、実際に返した額を出すために、返済前の残債を控えておく。
+        val debtBefore = api.get(player.uniqueId).getOrNull()?.borrowAmount
         val result = api.repay(player.uniqueId, amount)
         if (result.isSuccess) {
             val loan = result.getOrNull()
             val remainingInfo = loan?.borrowAmount?.let { BalanceFormats.coloredYen(it) } ?: "不明"
-            Messages.send(plugin, player, "§a返済に成功しました。金額: ${BalanceFormats.coloredYen(amount)} §a残額: $remainingInfo")
+            val repaid = repaidAmount(amount, debtBefore, loan?.borrowAmount)
+            Messages.send(plugin, player, "§a返済に成功しました。金額: ${BalanceFormats.coloredYen(repaid)} §a残額: $remainingInfo")
             if (loan != null && loan.legacy && (loan.borrowAmount ?: 0.0) <= 0.0) {
                 Messages.send(plugin, player, "§a§l旧リボを完済しました。§a新しいリボを使えます")
             }
@@ -234,4 +242,14 @@ class ServerLoanService(
         // 銀行サーバーが受け付ける操作者名の長さ（server_loan_member.linked_by）
         const val OPERATOR_NAME_MAX_LENGTH = 16
     }
+}
+
+/**
+ * 手動返済で実際に返した額。
+ * 残債を超える金額を指定しても、返済されるのは残債までなので、返済の前後の残債の差から求める。
+ * 残債を取得できなかったときは、指定した金額をそのまま返す。
+ */
+internal fun repaidAmount(requested: Double, debtBefore: Double?, debtAfter: Double?): Double {
+    if (debtBefore == null || debtAfter == null) return requested
+    return (debtBefore - debtAfter).coerceIn(0.0, requested)
 }
