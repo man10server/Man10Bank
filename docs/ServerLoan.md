@@ -556,9 +556,10 @@ Man10BankService 0.6.0 で、リボを新しい仕組み（新リボ）に切り
 返済元金: 185,100円 （支払率 12.3%）
 発生利息: 240,000円
 支払利息: 60,000円 （支払率 25.0%）
-未返済の元金: 1,314,900円
+未返済の元金: 1,314,900円 （12件）
 未払いの利息: 180,000円
-残債があるリボ: 12件
+延滞: 3件 元金 400,000円 利息 56,000円
+滞納: 1件 元金 100,000円 利息 200,000円
 ```
 
 | 項目 | 内容 |
@@ -569,11 +570,14 @@ Man10BankService 0.6.0 で、リボを新しい仕組み（新リボ）に切り
 | 支払利息 | 返済のうち、未払いの利息に充てた額の合計 |
 | 支払率 | 元金は「返済元金 ÷ 借入元金」、利息は「支払利息 ÷ 発生利息」。割る数が 0 のときは表示しない |
 | 未返済の元金・未払いの利息 | 今残っている元本と未払いの利息（全契約の合計） |
-| 残債があるリボ | 残債が 1 円以上ある契約の数 |
+| （○件） | 未返済の元金の後ろに出す。残債が 1 円以上ある契約の数 |
+| 延滞 | 延滞中（直近の定期返済が失敗のまま）の契約の数と、その元本の合計、未払いの利息の合計 |
+| 滞納 | 滞納中の契約の数と、その元本の合計、未払いの利息の合計 |
 
 - 累計は、契約のログを最初からたどって求める。各ログの `principal_after` / `interest_after` と、同じ契約の 1 つ前のログとの差が、その操作で動いた元本と利息になる。返済は利息から先に充てるので、返済額が同じでも、元本に充てた額は未払いの利息の残り方で変わる。
 - **運営による残債の調整（`/bankop give|take|set serverloan`）は、借入にも返済にも数えない。** 調整がある場合だけ、「運営の調整: 元金 +5,000円 / 利息 -300円」の行を出す。調整で増やした元本が返済されると、返済元金には数えるので、元金の支払率が 100% を超えることがある。
 - 契約への参加で残債を移した分は、移した側の減少と移された側の増加が打ち消し合うので、どの項目にも数えない。
+- **延滞と滞納が重なっている契約は、滞納にだけ数える。** 延滞と滞納の額を足しても、同じ残債を二重に数えない。延滞・滞納の判定は、借入や出金を止めるときと同じである（「[延滞](#延滞)」「[滞納](#滞納)」）。
 - ログの全件を読むので、契約とログが増えるほど時間がかかる。
 
 ## コマンド
@@ -598,7 +602,7 @@ Man10BankService 0.6.0 で、リボを新しい仕組み（新リボ）に切り
 | `/bankop serverloan unlink <player>` | 契約から外す（確認待ちの依頼も取り消す） |
 | `/bankop serverloan rate <player> <日利%>` | そのプレイヤーが使っている契約の日利を変える（例: `2%`。`%` は必須） |
 | `/bankop serverloan applyrate confirm` | 残債があるすべての契約の日利を、今の設定の日利に書き換える |
-| `/bankop serverloan stats` | 新リボ全体の統計（借入元金・返済元金・発生利息・支払利息の累計と支払率、今の残り）を表示する |
+| `/bankop serverloan stats` | 新リボ全体の統計（借入元金・返済元金・発生利息・支払利息の累計と支払率、今の残り、延滞・滞納の件数・元金・利息）を表示する |
 
 運営が残債を調整すると、支払額(設定)は「調整後の残債を1週間借りたときの利息 × 2」に上書きされる（1万円を下回らない）。引き上げた分は元本になり、引き下げは未払いの利息から先に減らす。
 参加者を指定して調整した場合は、参加先の契約の残債を調整する。
@@ -634,7 +638,7 @@ Man10BankService 0.6.0 で、リボを新しい仕組み（新リボ）に切り
 | メソッド | パス | 内容 |
 |---|---|---|
 | POST | `/api/ServerLoan/apply-interest-rate` | 今の設定の日利を、残債があるすべての契約に適用する。`{ "updated": 件数 }` を返す |
-| GET | `/api/ServerLoan/statistics` | 新リボ全体の統計。`borrowedPrincipal`・`accruedInterest`・`repaidPrincipal`・`paidInterest`（累計）、`principalRepaymentRate`・`interestPaymentRate`（支払率。`0.25` = 25%、出せないときは `null`）、`adjustedPrincipal`・`adjustedInterest`（運営の調整）、`outstandingPrincipal`・`outstandingInterest`・`activeContracts`（今の残り）を返す |
+| GET | `/api/ServerLoan/statistics` | 新リボ全体の統計。`borrowedPrincipal`・`accruedInterest`・`repaidPrincipal`・`paidInterest`（累計）、`principalRepaymentRate`・`interestPaymentRate`（支払率。`0.25` = 25%、出せないときは `null`）、`adjustedPrincipal`・`adjustedInterest`（運営の調整）、`outstandingPrincipal`・`outstandingInterest`・`activeContracts`（今の残り）、`overdueContracts`・`overduePrincipal`・`overdueInterest`（延滞中の契約の数・元本・未払いの利息）、`delinquentContracts`・`delinquentPrincipal`・`delinquentInterest`（滞納中の契約の数・元本・未払いの利息）を返す |
 
 `{uuid}` に参加者を指定した場合、ローン情報・借入枠・延滞・ログなどは参加先の契約のものを返す。
 `{uuid}` に旧リボが残っているプレイヤーを指定した場合、`/`・`/repay`・`/payment-amount`・`/borrow-amount`・`/logs`・`/payment-info` は旧リボに対して行い、ローン情報は `legacy: true` で返す。それ以外は新リボに対して行う。
