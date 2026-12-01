@@ -47,6 +47,11 @@ class ServerLoanService(
             }
 
             val borrowText = BalanceFormats.amount(loan.borrowAmount)
+            // 滞納中は定期返済を行わないので、次回支払額と支払日の代わりに、回収されることを出す。
+            if (loan.delinquent) {
+                return@register "§b§lまんじゅうリボ(滞納中): §c§l${borrowText}円§r\n" +
+                    "§c§l銀行に入ったお金は毎日回収されます§r"
+            }
             val title = if (loan.legacy) "まんじゅうリボ(旧)" else "まんじゅうリボ"
             // 次回の定期返済で実際に引き落とされる額（支払額の設定と最低返済額の大きいほう）を出す。
             val paymentText = (payInfo?.nextPaymentAmount ?: loan.paymentAmount)?.let { BalanceFormats.amount(it) } ?: "未設定"

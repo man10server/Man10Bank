@@ -135,6 +135,15 @@ class ServerLoanCommand(
                 .send(plugin, player)
             return
         }
+        // 滞納中は、残債をすべて返すまで借りられない。
+        if (loan != null && loan.delinquent) {
+            ChatLines()
+                .text("§c滞納中のため、完済するまで借りることはできません")
+                .text("§7残債: ${BalanceFormats.coloredYen(loan.borrowAmount ?: 0.0)}")
+                .text("§7返済するには §f/mrevo pay <金額>")
+                .send(plugin, player)
+            return
+        }
         // 借りた後に金利の設定が変わった場合は、今の残債（以前の金利のまま）を完済するまで借りられない。
         val info = service.paymentInfo(player).getOrNull()
         if (info != null && info.interestRateChanged) {
@@ -196,21 +205,32 @@ class ServerLoanCommand(
             // 旧リボ: 利息が付かず、借りられないので、借入上限の代わりに旧リボであることを出す。
             lines += "§6§l【旧リボ】§f完済するまで新しく借りられません"
             lines += "§b借入額: $borrow §7（利息なし）"
+        } else if (loan != null && loan.delinquent) {
+            // 滞納中: 利息が止まり、借入と出金ができない。定期返済の代わりに、銀行に入ったお金が毎日回収される。
+            lines += "§4§l【滞納中】§f完済するまで借入・出金ができません"
+            lines += "§b借入額: $borrow §7（利息は止まっています）"
         } else {
             // 日利はリボごとに決まる（借り始めたときの設定値）ので、利息の額と一緒に出す。
             val rate = info?.dailyInterestRate?.let { "日利${RateFormats.percent(it)}" } ?: "日利息"
             lines += "§b借入額: $borrow §7（$rate $daily§7）"
         }
-        lines += nextPaymentLine(loan, info)
-        if (loan == null || !loan.legacy) {
-            // 金利の設定が変わった後は、完済するまで借りられないので、借入上限の代わりにそのことを出す。
-            lines += if (info != null && info.interestRateChanged) {
-                "§c金利が変わったため、完済まで借りられません"
-            } else {
-                "§b借入上限: $borrowLimit"
+        if (loan != null && loan.delinquent) {
+            // 滞納中は定期返済を行わないので、次回支払額・借入上限・次回の返済日の代わりに、回収と解除後の扱いを出す。
+            lines += "§b返済: §f銀行に入ったお金を毎日回収します"
+            lines += "§7完済すると滞納は解除され、借入上限は最初の額に戻ります"
+            lines += "§b返済日: §7前回 §f$last"
+        } else {
+            lines += nextPaymentLine(loan, info)
+            if (loan == null || !loan.legacy) {
+                // 金利の設定が変わった後は、完済するまで借りられないので、借入上限の代わりにそのことを出す。
+                lines += if (info != null && info.interestRateChanged) {
+                    "§c金利が変わったため、完済まで借りられません"
+                } else {
+                    "§b借入上限: $borrowLimit"
+                }
             }
+            lines += "§b返済日: §7前回 §f$last §7/ 次回 §f$next"
         }
-        lines += "§b返済日: §7前回 §f$last §7/ 次回 §f$next"
         // サブ垢・連帯保証人の状態と、操作のボタンを続けて出す（旧リボの間は、届いている依頼とヘルプだけ）
         val screen = ChatLines().texts(lines)
         if (loan != null && loan.legacy) {

@@ -6,6 +6,8 @@ import kotlinx.serialization.Serializable
  * プレイヤーが使っているリボ。
  * - borrowAmount: 残債。principal（元本）と interest（未払いの利息）の合計。
  * - dailyInterestRate: このリボの日利（0.02 = 2%）。借り始めたときの設定値で、完済するまで変わらない。
+ * - delinquent: true のときは滞納中。未払いの利息が上限（元本の 2 倍）に達すると滞納になり、完済するまで続く。
+ *   滞納中は利息が止まり、借入と出金ができず、銀行に入ったお金は毎日回収される。
  * - legacy: true のときは旧リボ（以前の仕組みで借りたまま残っている残債。利息なし・借入不可）。
  *   旧リボが残っているプレイヤーには、銀行サーバーが新しいリボの代わりに旧リボを返す。
  */
@@ -20,6 +22,7 @@ data class ServerLoan(
     val interest: Double? = null,
     val paymentAmount: Double? = null,
     val dailyInterestRate: Double? = null,
+    val delinquent: Boolean = false,
     val legacy: Boolean = false,
 )
 
