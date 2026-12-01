@@ -23,6 +23,7 @@ import java.util.UUID
  * - 延滞状態の照会が GET /api/ServerLoan/{uuid}/overdue を呼び、overdue をデコードすること。
  * - 契約の共有（リンク）の各操作が、決められたパスとクエリで呼ばれ、契約の状態をデコードすること。
  * - 旧リボかどうか（legacy）をデコードし、無ければ新しいリボとして扱うこと。
+ * - リボ全体の統計が GET /api/ServerLoan/statistics を呼び、累計と支払率をデコードすること。
  */
 @DisplayName("ServerLoanApiClient のテスト")
 class ServerLoanApiClientTest {
@@ -175,6 +176,37 @@ class ServerLoanApiClientTest {
             ),
             calls,
         )
+    }
+
+    @Test
+    @DisplayName("statisticsが GET /api/ServerLoan/statistics を呼び、累計と支払率をデコードする（率は無ければ null）")
+    fun statisticsDecodesTotalsAndRates() = runBlocking {
+        var body = """{"borrowedPrincipal":150000,"accruedInterest":2000,"repaidPrincipal":100000,"paidInterest":2000,"principalRepaymentRate":0.6667,"interestPaymentRate":1,"adjustedPrincipal":5000,"adjustedInterest":-300,"outstandingPrincipal":50000,"outstandingInterest":0,"activeContracts":1}"""
+        val calls = mutableListOf<Pair<HttpMethod, String>>()
+        val engine = MockEngine { request ->
+            calls += request.method to request.url.encodedPath
+            respond(body, HttpStatusCode.OK, json)
+        }
+        HttpClientFactory.create(config(), engine).use {
+            val api = ServerLoanApiClient(it)
+            val stats = api.statistics().getOrThrow()
+            assertEquals(150000.0, stats.borrowedPrincipal)
+            assertEquals(2000.0, stats.accruedInterest)
+            assertEquals(100000.0, stats.repaidPrincipal)
+            assertEquals(2000.0, stats.paidInterest)
+            assertEquals(0.6667, stats.principalRepaymentRate)
+            assertEquals(1.0, stats.interestPaymentRate)
+            assertEquals(5000.0, stats.adjustedPrincipal)
+            assertEquals(-300.0, stats.adjustedInterest)
+            assertEquals(50000.0, stats.outstandingPrincipal)
+            assertEquals(1, stats.activeContracts)
+
+            body = """{"borrowedPrincipal":0,"accruedInterest":0,"repaidPrincipal":0,"paidInterest":0,"principalRepaymentRate":null,"interestPaymentRate":null,"adjustedPrincipal":0,"adjustedInterest":0,"outstandingPrincipal":0,"outstandingInterest":0,"activeContracts":0}"""
+            val empty = api.statistics().getOrThrow()
+            assertEquals(null, empty.principalRepaymentRate)
+            assertEquals(null, empty.interestPaymentRate)
+        }
+        assertEquals(List(2) { HttpMethod.Get to "/api/ServerLoan/statistics" }, calls)
     }
 
     @Test

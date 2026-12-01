@@ -8,6 +8,7 @@ import red.man10.man10bank.api.model.request.ServerLoanBorrowBodyRequest
 import red.man10.man10bank.api.model.response.ServerLoan
 import red.man10.man10bank.api.model.response.ServerLoanContract
 import red.man10.man10bank.api.model.response.ServerLoanLog
+import red.man10.man10bank.api.model.response.ServerLoanStatistics
 import red.man10.man10bank.api.model.response.PaymentInfoResponse
 import red.man10.man10bank.command.balance.BalanceRegistry
 import red.man10.man10bank.util.BalanceFormats
@@ -180,6 +181,9 @@ class ServerLoanService(
 
     /** 運営用: 残債があるすべてのリボの日利を、今の設定の日利に書き換える（機能トグルの影響を受けない）。 */
     suspend fun applyInterestRate(): Result<Int> = api.applyInterestRate()
+
+    /** 運営用: 新しいリボ全体の統計（機能トグルの影響を受けない）。 */
+    suspend fun statistics(): Result<ServerLoanStatistics> = api.statistics()
 
     /**
      * ログ取得（プレイヤー指定）。
