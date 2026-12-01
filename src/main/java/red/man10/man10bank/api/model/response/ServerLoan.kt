@@ -104,6 +104,9 @@ data class InterestRateApplyResponse(
  * - adjustedPrincipal / adjustedInterest: 運営による残債の調整で増減した元金と利息（増は正、減は負）。借入・返済には含まれない。
  * - outstandingPrincipal / outstandingInterest: 今残っている元金と、未払いの利息。
  * - activeContracts: 残債があるリボの数。
+ * - overdueContracts / overduePrincipal / overdueInterest: 延滞中のリボの数と、その元金の合計、未払いの利息の合計。
+ *   滞納中のリボは含まない。
+ * - delinquentContracts / delinquentPrincipal / delinquentInterest: 滞納中のリボの数と、その元金の合計、未払いの利息の合計。
  */
 @Serializable
 data class ServerLoanStatistics(
@@ -118,4 +121,10 @@ data class ServerLoanStatistics(
     val outstandingPrincipal: Double = 0.0,
     val outstandingInterest: Double = 0.0,
     val activeContracts: Int = 0,
+    val overdueContracts: Int = 0,
+    val overduePrincipal: Double = 0.0,
+    val overdueInterest: Double = 0.0,
+    val delinquentContracts: Int = 0,
+    val delinquentPrincipal: Double = 0.0,
+    val delinquentInterest: Double = 0.0,
 )
