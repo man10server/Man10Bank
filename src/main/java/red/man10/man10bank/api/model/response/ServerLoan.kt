@@ -67,8 +67,9 @@ data class ServerLoanLinkRequest(
 
 /**
  * /mrevo に表示する返済情報。
- * - nextPaymentAmount: 次回の定期返済で引き落とされる額。支払額(設定)と最低返済額の大きいほうで、残債を超えない。
- * - minimumPaymentAmount: 今の残債に対する最低返済額。支払額(設定)は、これより少ない額にできない。旧リボには無いので 0。
+ * - nextPaymentAmount: 次回の定期返済で引き落とされる額の見込み。支払額(設定)と最低返済額の大きいほうで、残債を超えない。
+ * - minimumPaymentAmount: 次回の定期返済の最低返済額の見込み（今の残債のまま返済日まで借り続けた場合に、その週に付く利息の 2 倍）。
+ *   支払額(設定)は、これより少ない額にできない。旧リボには無いので 0。
  * - dailyInterestRate: このリボにかかっている日利。残債が無いときは、次に借りたときにかかる日利。
  * - currentDailyInterestRate: 今の設定の日利。新しく借り始めるリボにかかる。
  * - interestRateChanged: 借りた後に金利の設定が変わったかどうか。true の間は、完済するまで追加で借りられない。

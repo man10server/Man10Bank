@@ -127,7 +127,7 @@ class ServerLoanService(
     /**
      * 支払額の設定（プレイヤー指定）。
      * - 正の数のみ許容
-     * - 今の残債に対する最低返済額より少ない額は、銀行サーバーが拒否する。そのときは最低返済額を添えて知らせる。
+     * - 次回の定期返済の最低返済額（見込み）より少ない額は、銀行サーバーが拒否する。そのときは最低返済額を添えて知らせる。
      */
     suspend fun setPaymentAmount(player: Player, paymentAmount: Double) {
         if (!featureToggles.isEnabled(FeatureToggleService.Feature.SERVER_LOAN)) {
