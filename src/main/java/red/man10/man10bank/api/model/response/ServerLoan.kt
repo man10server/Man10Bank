@@ -93,3 +93,29 @@ data class PaymentInfoResponse(
 data class InterestRateApplyResponse(
     val updated: Int = 0,
 )
+
+/**
+ * 新しいリボ全体の統計（運営用）。金額は、すべてのリボのログを最初から集計した累計。旧リボは含まない。
+ * - borrowedPrincipal: 借入元金。プレイヤーが借りた額の合計。
+ * - accruedInterest: 発生利息。日次の利息として付いた額の合計。
+ * - repaidPrincipal / paidInterest: 返済のうち、元金に充てた額と、利息に充てた額の合計。
+ * - principalRepaymentRate: 元金支払率（返済元金 ÷ 借入元金。0.25 = 25%）。借入が無ければ null。
+ * - interestPaymentRate: 利息支払率（支払利息 ÷ 発生利息）。利息が付いていなければ null。
+ * - adjustedPrincipal / adjustedInterest: 運営による残債の調整で増減した元金と利息（増は正、減は負）。借入・返済には含まれない。
+ * - outstandingPrincipal / outstandingInterest: 今残っている元金と、未払いの利息。
+ * - activeContracts: 残債があるリボの数。
+ */
+@Serializable
+data class ServerLoanStatistics(
+    val borrowedPrincipal: Double = 0.0,
+    val accruedInterest: Double = 0.0,
+    val repaidPrincipal: Double = 0.0,
+    val paidInterest: Double = 0.0,
+    val principalRepaymentRate: Double? = null,
+    val interestPaymentRate: Double? = null,
+    val adjustedPrincipal: Double = 0.0,
+    val adjustedInterest: Double = 0.0,
+    val outstandingPrincipal: Double = 0.0,
+    val outstandingInterest: Double = 0.0,
+    val activeContracts: Int = 0,
+)
