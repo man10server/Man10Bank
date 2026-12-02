@@ -128,3 +128,30 @@ data class ServerLoanStatistics(
     val delinquentPrincipal: Double = 0.0,
     val delinquentInterest: Double = 0.0,
 )
+
+/**
+ * 返済が滞っているリボの一覧（運営用）。どちらも残債が多い順。
+ * - overdue: 延滞中（直近の定期返済が失敗のまま）のリボ。滞納中のリボは含まない。
+ * - delinquent: 滞納中のリボ。
+ */
+@Serializable
+data class ServerLoanArrears(
+    val overdue: List<ServerLoanArrearsItem> = emptyList(),
+    val delinquent: List<ServerLoanArrearsItem> = emptyList(),
+)
+
+/**
+ * 返済が滞っているリボ 1 件。
+ * - uuid / player: リボの本垢。
+ * - principal / interest: 元金と、未払いの利息。borrowAmount はその合計。
+ * - since: その状態が始まった日時。延滞は、定期返済に続けて失敗し始めた最初の失敗の日時。滞納は、滞納になった日時。
+ */
+@Serializable
+data class ServerLoanArrearsItem(
+    val uuid: String,
+    val player: String = "",
+    val principal: Double = 0.0,
+    val interest: Double = 0.0,
+    val borrowAmount: Double = 0.0,
+    val since: String? = null,
+)

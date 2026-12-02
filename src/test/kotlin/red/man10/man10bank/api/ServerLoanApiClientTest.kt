@@ -24,6 +24,7 @@ import java.util.UUID
  * - 契約の共有（リンク）の各操作が、決められたパスとクエリで呼ばれ、契約の状態をデコードすること。
  * - 旧リボかどうか（legacy）をデコードし、無ければ新しいリボとして扱うこと。
  * - リボ全体の統計が GET /api/ServerLoan/statistics を呼び、累計と支払率をデコードすること。
+ * - 延滞中・滞納中のリボの一覧が GET /api/ServerLoan/arrears を呼び、2 つの一覧をデコードすること。
  */
 @DisplayName("ServerLoanApiClient のテスト")
 class ServerLoanApiClientTest {
@@ -238,5 +239,27 @@ class ServerLoanApiClientTest {
             val result = ServerLoanApiClient(it).isOverdue(uuid)
             assertTrue(result.isFailure)
         }
+    }
+
+    @Test
+    @DisplayName("arrearsが GET /api/ServerLoan/arrears を呼び、延滞中と滞納中の一覧をデコードする")
+    fun arrearsDecodesOverdueAndDelinquent() = runBlocking {
+        val body = """{"overdue":[{"uuid":"e14c1ddc-087f-4942-8cb4-3d369f979b15","player":"Tes","principal":50000,"interest":15973,"borrowAmount":65973,"since":"2026-11-24T03:00:04"}],"delinquent":[{"uuid":"d8d5a923-7b20-43d8-883b-1150148d6955","player":"Test","principal":100000,"interest":200000,"borrowAmount":300000,"since":"2026-12-01T02:00:07"}]}"""
+        val calls = mutableListOf<Pair<HttpMethod, String>>()
+        val engine = MockEngine { request ->
+            calls += request.method to request.url.encodedPath
+            respond(body, HttpStatusCode.OK, json)
+        }
+        HttpClientFactory.create(config(), engine).use {
+            val arrears = ServerLoanApiClient(it).arrears().getOrThrow()
+
+            assertEquals(listOf("Tes"), arrears.overdue.map { item -> item.player })
+            assertEquals(50000.0, arrears.overdue.single().principal)
+            assertEquals(15973.0, arrears.overdue.single().interest)
+            assertEquals("2026-11-24T03:00:04", arrears.overdue.single().since)
+            assertEquals(listOf("Test"), arrears.delinquent.map { item -> item.player })
+            assertEquals(300000.0, arrears.delinquent.single().borrowAmount)
+        }
+        assertEquals(listOf(HttpMethod.Get to "/api/ServerLoan/arrears"), calls)
     }
 }

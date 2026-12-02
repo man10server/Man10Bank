@@ -6,6 +6,7 @@ import red.man10.man10bank.api.ServerLoanApiClient
 import red.man10.man10bank.api.error.ApiHttpException
 import red.man10.man10bank.api.model.request.ServerLoanBorrowBodyRequest
 import red.man10.man10bank.api.model.response.ServerLoan
+import red.man10.man10bank.api.model.response.ServerLoanArrears
 import red.man10.man10bank.api.model.response.ServerLoanContract
 import red.man10.man10bank.api.model.response.ServerLoanLog
 import red.man10.man10bank.api.model.response.ServerLoanStatistics
@@ -184,6 +185,9 @@ class ServerLoanService(
 
     /** 運営用: 新しいリボ全体の統計（機能トグルの影響を受けない）。 */
     suspend fun statistics(): Result<ServerLoanStatistics> = api.statistics()
+
+    /** 運営用: 延滞中のリボと、滞納中のリボの一覧（機能トグルの影響を受けない）。 */
+    suspend fun arrears(): Result<ServerLoanArrears> = api.arrears()
 
     /**
      * ログ取得（プレイヤー指定）。

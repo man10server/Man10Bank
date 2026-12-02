@@ -8,6 +8,7 @@ import red.man10.man10bank.api.model.response.InterestRateApplyResponse
 import red.man10.man10bank.api.model.response.OverdueResponse
 import red.man10.man10bank.api.model.response.PaymentInfoResponse
 import red.man10.man10bank.api.model.response.ServerLoan
+import red.man10.man10bank.api.model.response.ServerLoanArrears
 import red.man10.man10bank.api.model.response.ServerLoanContract
 import red.man10.man10bank.api.model.response.ServerLoanLog
 import red.man10.man10bank.api.model.response.ServerLoanStatistics
@@ -48,6 +49,9 @@ class ServerLoanApiClient(private val client: HttpClient) {
 
     /** 運営用: 新しいリボ全体の統計（借入元金・発生利息・返済元金・支払利息の累計と、今の残り）。 */
     suspend fun statistics(): Result<ServerLoanStatistics> = client.getJson("/api/ServerLoan/statistics")
+
+    /** 運営用: 延滞中のリボと、滞納中のリボの一覧。 */
+    suspend fun arrears(): Result<ServerLoanArrears> = client.getJson("/api/ServerLoan/arrears")
 
     suspend fun borrowLimit(uuid: UUID): Result<Double> =
         client.getJson<BorrowLimitResponse>("/api/ServerLoan/${uuid}/borrow-limit").map { it.limit }
