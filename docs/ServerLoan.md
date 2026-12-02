@@ -31,6 +31,7 @@
 - [スケジュール](#スケジュール)
 - [ログ](#ログ)
   - [全体の統計](#全体の統計)
+  - [延滞者・滞納者の一覧](#延滞者滞納者の一覧)
 - [コマンド](#コマンド)
 - [API](#api)
 - [設定値](#設定値)
@@ -434,7 +435,7 @@ overdueWorldBlock:
 - 確認待ちの依頼がある場合は置き換える。すでに他の契約に参加している場合は、先に外す。
 - `resetlimit` を付けると、契約の借入枠を初期枠（`MinAmount`）に戻す。サブ垢を登録せずに借りていた場合の罰則として使う。以後の定期返済の成功でまた増える。
 - `/bankop serverloan unlink <プレイヤー>` で外す。契約に残債があっても外せる。合算した残債は戻らない。
-- `/bankop serverloan info <プレイヤー>` で、そのプレイヤーが使っている契約の本垢・サブ垢・連帯保証人・確認待ちの依頼を確認できる。
+- `/bankop serverloan info <プレイヤー>` で、そのプレイヤーが使っている契約の残債・日利と、延滞中か滞納中か、本垢・サブ垢・連帯保証人・確認待ちの依頼を確認できる。延滞と滞納が重なっている契約は「滞納中」と表示する。
 
 延滞の状態は本垢の契約のものを共有する。参加者自身の契約の延滞は引き継がれないので、延滞しているアカウントがある場合は、そのアカウントを本垢に指定する。
 運営が登録した参加者は、一覧に「運営 ○○ が登録」と表示される。
@@ -580,6 +581,28 @@ Man10BankService 0.6.0 で、リボを新しい仕組み（新リボ）に切り
 - **延滞と滞納が重なっている契約は、滞納にだけ数える。** 延滞と滞納の額を足しても、同じ残債を二重に数えない。延滞・滞納の判定は、借入や出金を止めるときと同じである（「[延滞](#延滞)」「[滞納](#滞納)」）。
 - ログの全件を読むので、契約とログが増えるほど時間がかかる。
 
+### 延滞者・滞納者の一覧
+
+運営は、返済が滞っている契約を一覧で確認できる。
+
+| コマンド | 内容 |
+|---|---|
+| `/bankop serverloan overdue [ページ]` | 延滞中の契約の一覧 |
+| `/bankop serverloan delinquent [ページ]` | 滞納中の契約の一覧 |
+
+```
+ == 延滞中のリボ（2件） ==
+Tes 元金 50,000円 利息 15,973円
+Steve 元金 30,000円 利息 4,461円
+```
+
+- 1 件が 1 行で、契約の本垢の名前、元金、未払いの利息を表示する。残債が多い順に並べる。
+- **名前をクリックすると、そのプレイヤーの `/bankop serverloan info` が出る。** サブ垢・連帯保証人は、info のほうで確認する。
+- **名前にカーソルを合わせると、いつからその状態かが出る**（「2026-11-24 から延滞中」）。延滞では、定期返済に続けて失敗し始めた最初の失敗の日。滞納では、滞納になった日。行に収まらないので、一覧の行には出していない。
+- **延滞と滞納が重なっている契約は、滞納の一覧にだけ出す**（統計と同じ）。
+- 1 ページに 8 件ずつ表示する。続きがあるときは `[次のページ]` を出す。
+- 旧リボは含まない（旧リボには延滞も滞納も無い）。
+
 ## コマンド
 
 | コマンド | 内容 |
@@ -597,12 +620,14 @@ Man10BankService 0.6.0 で、リボを新しい仕組み（新リボ）に切り
 | `/mrevo link leave` | 参加している契約から抜ける（契約の残債が 0 のときだけ） |
 | `/bankop give\|take\|set serverloan <player> <金額>` | 運営による残債の調整 |
 | `/bankop overdueworld <add\|remove\|list> [ワールド名]` | 延滞者・滞納者が入れないワールドの設定 |
-| `/bankop serverloan info <player>` | そのプレイヤーが使っている契約の残債・日利（滞納中ならそのこと）と、本垢・サブ垢・連帯保証人・確認待ちの依頼を表示 |
+| `/bankop serverloan info <player>` | そのプレイヤーが使っている契約の残債・日利（延滞中・滞納中ならそのこと）と、本垢・サブ垢・連帯保証人・確認待ちの依頼を表示 |
 | `/bankop serverloan link <追加するplayer> <本垢> [resetlimit]` | 本人たちの手続きなしで、本垢の契約に追加する。`resetlimit` で借入枠を初期枠に戻す |
 | `/bankop serverloan unlink <player>` | 契約から外す（確認待ちの依頼も取り消す） |
 | `/bankop serverloan rate <player> <日利%>` | そのプレイヤーが使っている契約の日利を変える（例: `2%`。`%` は必須） |
 | `/bankop serverloan applyrate confirm` | 残債があるすべての契約の日利を、今の設定の日利に書き換える |
 | `/bankop serverloan stats` | 新リボ全体の統計（借入元金・返済元金・発生利息・支払利息の累計と支払率、今の残り、延滞・滞納の件数・元金・利息）を表示する |
+| `/bankop serverloan overdue [ページ]` | 延滞中の契約の一覧（残債が多い順）。名前をクリックすると info が出る |
+| `/bankop serverloan delinquent [ページ]` | 滞納中の契約の一覧（残債が多い順）。名前をクリックすると info が出る |
 
 運営が残債を調整すると、支払額(設定)は「調整後の残債を1週間借りたときの利息 × 2」に上書きされる（1万円を下回らない）。引き上げた分は元本になり、引き下げは未払いの利息から先に減らす。
 参加者を指定して調整した場合は、参加先の契約の残債を調整する。
@@ -633,12 +658,13 @@ Man10BankService 0.6.0 で、リボを新しい仕組み（新リボ）に切り
 | POST | `/link/force?owner=&operator=&resetLimit=` | `owner` の契約に申請・承認なしで参加させる（運営用） |
 | POST | `/link/remove?operator=` | 参加または承認待ちの申請を取り消す（運営用） |
 
-全契約を対象にする運営用の API として、次の 2 つがある。
+全契約を対象にする運営用の API として、次の 3 つがある。
 
 | メソッド | パス | 内容 |
 |---|---|---|
 | POST | `/api/ServerLoan/apply-interest-rate` | 今の設定の日利を、残債があるすべての契約に適用する。`{ "updated": 件数 }` を返す |
 | GET | `/api/ServerLoan/statistics` | 新リボ全体の統計。`borrowedPrincipal`・`accruedInterest`・`repaidPrincipal`・`paidInterest`（累計）、`principalRepaymentRate`・`interestPaymentRate`（支払率。`0.25` = 25%、出せないときは `null`）、`adjustedPrincipal`・`adjustedInterest`（運営の調整）、`outstandingPrincipal`・`outstandingInterest`・`activeContracts`（今の残り）、`overdueContracts`・`overduePrincipal`・`overdueInterest`（延滞中の契約の数・元本・未払いの利息）、`delinquentContracts`・`delinquentPrincipal`・`delinquentInterest`（滞納中の契約の数・元本・未払いの利息）を返す |
+| GET | `/api/ServerLoan/arrears` | 返済が滞っている契約の一覧。`overdue`（延滞中）と `delinquent`（滞納中）の 2 つの配列を返す。要素は `uuid`・`player`（契約の本垢）、`principal`・`interest`・`borrowAmount`、`since`（その状態が始まった日時。UTC）。どちらも残債が多い順で、延滞と滞納が重なっている契約は `delinquent` にだけ入る |
 
 `{uuid}` に参加者を指定した場合、ローン情報・借入枠・延滞・ログなどは参加先の契約のものを返す。
 `{uuid}` に旧リボが残っているプレイヤーを指定した場合、`/`・`/repay`・`/payment-amount`・`/borrow-amount`・`/logs`・`/payment-info` は旧リボに対して行い、ローン情報は `legacy: true` で返す。それ以外は新リボに対して行う。

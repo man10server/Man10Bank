@@ -7,19 +7,21 @@ import org.bukkit.command.CommandSender
 import red.man10.man10bank.Man10Bank
 import red.man10.man10bank.api.model.response.ServerLoanContract
 import red.man10.man10bank.command.op.BankOpSubcommand
+import red.man10.man10bank.command.serverloan.ServerLoanArrearsView
 import red.man10.man10bank.command.serverloan.ServerLoanContractView
 import red.man10.man10bank.command.serverloan.ServerLoanStatisticsView
 import red.man10.man10bank.service.PlayerLookupService
 import red.man10.man10bank.service.PlayerLookupService.ResolvedPlayer
 import red.man10.man10bank.service.ServerLoanService
 import red.man10.man10bank.util.BalanceFormats
+import red.man10.man10bank.util.ChatLines
 import red.man10.man10bank.util.Messages
 import red.man10.man10bank.util.RateFormats
 import red.man10.man10bank.util.errorMessage
 
 /**
  * /bankop serverloan - リボのサブ垢・連帯保証人と金利を運営が操作し、リボ全体の統計を表示する。
- * - info <プレイヤー>: そのプレイヤーが使っているリボの残債・日利と、本垢・サブ垢・連帯保証人・確認待ちの依頼を表示
+ * - info <プレイヤー>: そのプレイヤーが使っているリボの残債・日利・延滞中か滞納中かと、本垢・サブ垢・連帯保証人・確認待ちの依頼を表示
  * - link <追加するプレイヤー> <本垢> [resetlimit]: 本人たちの手続きなしで、本垢のリボに追加する（延滞中でも可）。
  *   追加するプレイヤーの残債は本垢のリボへ合算される。resetlimit を付けると、罰則としてリボの借入枠を初期枠に戻す。
  *   登録していないサブ垢を見つけたときに使う。
@@ -29,6 +31,8 @@ import red.man10.man10bank.util.errorMessage
  * - applyrate confirm: 残債があるすべてのリボの日利を、今の設定の日利に書き換える。
  *   金利の設定を変えても、借りている最中のリボの日利は変わらない。既存のリボにも適用したいときに使う。
  * - stats: 新しいリボ全体の統計（借入元金・返済元金・発生利息・支払利息の累計と支払率、今の残り）を表示する。旧リボは含まない。
+ * - overdue [ページ] / delinquent [ページ]: 延滞中・滞納中のリボの一覧を、残債が多い順に表示する。名前をクリックすると info が出る。
+ *   いつから延滞・滞納しているかは、名前にカーソルを合わせると出る。
  *
  * 延滞の状態は本垢のリボのものを共有するため、延滞しているアカウントがあるときは、そちらを本垢に指定する。
  */
@@ -41,7 +45,7 @@ class ServerLoanLinkSubcommand(
 
     override val name: String = "serverloan"
     override val usage: String =
-        "/bankop serverloan <info <player>|link <追加するplayer> <本垢> [resetlimit]|unlink <player>|rate <player> <日利%>|applyrate confirm|stats> - リボのサブ垢・連帯保証人と金利の操作、統計の表示"
+        "/bankop serverloan <info <player>|link <追加するplayer> <本垢> [resetlimit]|unlink <player>|rate <player> <日利%>|applyrate confirm|stats|overdue [ページ]|delinquent [ページ]> - リボのサブ垢・連帯保証人と金利の操作、統計と延滞・滞納の一覧の表示"
 
     override fun handle(sender: CommandSender, args: List<String>): Boolean {
         when (args.getOrNull(1)?.lowercase()) {
@@ -51,6 +55,8 @@ class ServerLoanLinkSubcommand(
             "rate" -> rate(sender, args.getOrNull(2), args.getOrNull(3))
             "applyrate" -> applyRate(sender, args.getOrNull(2))
             "stats" -> stats(sender)
+            "overdue" -> arrears(sender, ServerLoanArrearsView.Kind.OVERDUE, args.getOrNull(2))
+            "delinquent" -> arrears(sender, ServerLoanArrearsView.Kind.DELINQUENT, args.getOrNull(2))
             else -> Messages.warn(sender, "使い方: $usage")
         }
         return true
@@ -98,8 +104,12 @@ class ServerLoanLinkSubcommand(
         val info = service.paymentInfo(target.uuid).getOrNull()
         val rate = info?.dailyInterestRate?.let { RateFormats.percent(it) } ?: "不明"
         val lines = mutableListOf("§b残債: $debt §7/ 日利: §f$rate")
+        // どちらの行も、既定のチャット幅で折り返さない長さにしている。
         if (loan.delinquent) {
-            lines += "§4滞納中（利息停止。完済まで借入・出金不可、銀行に入ったお金は毎日回収）"
+            lines += "§4滞納中 §7（利息停止。完済まで借入・出金不可）"
+        } else if (service.isOverdue(target.uuid).getOrNull() == true) {
+            // 延滞の照会は滞納中も true を返すので、滞納ではないときだけ延滞として出す。
+            lines += "§c延滞中 §7（借入・出金不可。失敗分を毎日回収）"
         }
         val current = info?.currentDailyInterestRate
         if (info != null && info.interestRateChanged && current != null) {
@@ -163,6 +173,44 @@ class ServerLoanLinkSubcommand(
         }
     }
 
+    /** 延滞中・滞納中のリボの一覧。名前をクリックすると、そのプレイヤーの info を表示する。 */
+    private fun arrears(sender: CommandSender, kind: ServerLoanArrearsView.Kind, pageText: String?) {
+        val page = pageText?.toIntOrNull() ?: 1
+        if (pageText != null && (pageText.toIntOrNull() == null || page < 1)) {
+            Messages.warn(sender, "使い方: /bankop serverloan ${kind.action} [ページ]")
+            return
+        }
+        scope.launch {
+            val result = service.arrears()
+            val arrears = result.getOrNull()
+            if (arrears == null) {
+                Messages.error(plugin, sender, "${kind.label}のリボの一覧の取得に失敗しました: ${result.errorMessage()}")
+                return@launch
+            }
+            val items = when (kind) {
+                ServerLoanArrearsView.Kind.OVERDUE -> arrears.overdue
+                ServerLoanArrearsView.Kind.DELINQUENT -> arrears.delinquent
+            }
+            val lines = ChatLines().text(ServerLoanArrearsView.title(kind, items.size, page))
+            if (items.isEmpty()) {
+                lines.text(ServerLoanArrearsView.empty(kind))
+            }
+            ServerLoanArrearsView.pageItems(items, page).forEach { item ->
+                lines.row(
+                    ChatLines.runButton("§b§n${item.player}", ServerLoanArrearsView.infoCommand(item), ServerLoanArrearsView.hover(kind, item)),
+                    ChatLines.label(ServerLoanArrearsView.detail(item)),
+                )
+            }
+            val pages = ServerLoanArrearsView.pageCount(items.size)
+            val current = page.coerceIn(1, pages)
+            if (current < pages) {
+                lines.row(ChatLines.runButton(
+                    "§b§l§n[次のページ]", "/bankop serverloan ${kind.action} ${current + 1}", "${current + 1} ページ目を表示"))
+            }
+            lines.send(plugin, sender)
+        }
+    }
+
     private fun link(sender: CommandSender, memberName: String?, ownerName: String?, flag: String?) {
         if (memberName.isNullOrBlank() || ownerName.isNullOrBlank() || (flag != null && !flag.equals(RESET_LIMIT_FLAG, ignoreCase = true))) {
             Messages.warn(sender, "使い方: /bankop serverloan link <追加するplayer> <本垢> [$RESET_LIMIT_FLAG]")
@@ -219,6 +267,6 @@ class ServerLoanLinkSubcommand(
     private companion object {
         const val RESET_LIMIT_FLAG = "resetlimit"
         const val CONFIRM_FLAG = "confirm"
-        val ACTIONS = listOf("info", "link", "unlink", "rate", "applyrate", "stats")
+        val ACTIONS = listOf("info", "link", "unlink", "rate", "applyrate", "stats", "overdue", "delinquent")
     }
 }
