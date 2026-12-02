@@ -21,7 +21,7 @@ import red.man10.man10bank.util.errorMessage
 
 /**
  * /bankop serverloan - リボのサブ垢・連帯保証人と金利を運営が操作し、リボ全体の統計を表示する。
- * - info <プレイヤー>: そのプレイヤーが使っているリボの残債・日利と、本垢・サブ垢・連帯保証人・確認待ちの依頼を表示
+ * - info <プレイヤー>: そのプレイヤーが使っているリボの残債・日利・延滞中か滞納中かと、本垢・サブ垢・連帯保証人・確認待ちの依頼を表示
  * - link <追加するプレイヤー> <本垢> [resetlimit]: 本人たちの手続きなしで、本垢のリボに追加する（延滞中でも可）。
  *   追加するプレイヤーの残債は本垢のリボへ合算される。resetlimit を付けると、罰則としてリボの借入枠を初期枠に戻す。
  *   登録していないサブ垢を見つけたときに使う。
@@ -104,8 +104,12 @@ class ServerLoanLinkSubcommand(
         val info = service.paymentInfo(target.uuid).getOrNull()
         val rate = info?.dailyInterestRate?.let { RateFormats.percent(it) } ?: "不明"
         val lines = mutableListOf("§b残債: $debt §7/ 日利: §f$rate")
+        // どちらの行も、既定のチャット幅で折り返さない長さにしている。
         if (loan.delinquent) {
-            lines += "§4滞納中（利息停止。完済まで借入・出金不可、銀行に入ったお金は毎日回収）"
+            lines += "§4滞納中 §7（利息停止。完済まで借入・出金不可）"
+        } else if (service.isOverdue(target.uuid).getOrNull() == true) {
+            // 延滞の照会は滞納中も true を返すので、滞納ではないときだけ延滞として出す。
+            lines += "§c延滞中 §7（借入・出金不可。失敗分を毎日回収）"
         }
         val current = info?.currentDailyInterestRate
         if (info != null && info.interestRateChanged && current != null) {

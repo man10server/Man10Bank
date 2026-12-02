@@ -189,6 +189,9 @@ class ServerLoanService(
     /** 運営用: 延滞中のリボと、滞納中のリボの一覧（機能トグルの影響を受けない）。 */
     suspend fun arrears(): Result<ServerLoanArrears> = api.arrears()
 
+    /** 残債があり、延滞中または滞納中かどうか（出金や借入が止まっている状態）。 */
+    suspend fun isOverdue(uuid: UUID): Result<Boolean> = api.isOverdue(uuid)
+
     /**
      * ログ取得（プレイヤー指定）。
      * - limit/offset によりページング可能
